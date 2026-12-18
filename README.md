@@ -1,54 +1,31 @@
-# CIU Hackathon 2026 (`ciu-hackathon-26`)
+# Campus Energy Guard (`ciu-hackathon-26`)
 
-Blank **React (JavaScript) + Vite + Tailwind CSS + SQLite (Express + `better-sqlite3`)** starter skeleton.
+Track 02 — Campus Energy (*Hack the Campus — Sustainable Campus 2030*).
 
-## Prerequisites
+Client-side **React (JavaScript) + Vite + Tailwind CSS** prototype using `localStorage` with deterministic seeded simulation data (no server required). Smart switches and sockets are assumed already installed; all rooms, sensors, power readings, and switch commands are **simulated**.
 
-- Node.js (v20+ recommended)
-- npm
-
-## Setup
-
-1. Install dependencies:
-   ```bash
-   npm install
-   ```
-2. Copy the example environment file (optional — defaults work out of the box):
-   ```bash
-   cp .env.example .env
-   ```
-
-## Running Locally
-
-Start both the Vite frontend and Express + SQLite backend together:
+## Setup & Run
 
 ```bash
+npm install
 npm run dev
 ```
 
-Or run them separately:
+*(Optional)* Copy `.env.example` to `.env` only if you want to customize the local Ollama URL or model for plain-English anomaly explanations. Without Ollama running, explanations automatically fall back to labeled template text.
 
-```bash
-npm run dev:client   # Vite dev server (proxies /api -> http://localhost:3001)
-npm run dev:server   # Express + SQLite API on http://localhost:3001
-```
-
-Health check endpoint:
-
-```text
-GET http://localhost:3001/api/health
-```
-
-## Production Build
+## Build & Lint
 
 ```bash
 npm run build
+npm run lint
 npm run preview
 ```
 
-## Project Structure
+## Service Layer (`src/services/`)
 
-- `src/pages/` — page components (lane boundary for teammates)
-- `src/services/` — frontend API helpers (starts with `api.js` health check)
-- `server/db.js` — SQLite connection (WAL mode, foreign keys ON, no domain tables yet)
-- `server/index.js` — minimal Express server with `GET /api/health`
+Screens (`src/pages/`, `src/components/`) import only from `src/services/dataService.js`:
+- `src/services/config.js` — central assumptions and constants
+- `src/services/dataService.js` — single entry point (stubbed simulation/control/finder until Furkan's modules land)
+- `src/services/anomaly/` — deterministic Isolation Forest implementation (from scratch, no ML library)
+- `src/services/explain/` — local Ollama `fetch` explanation with template fallback
+- `src/services/impact/` — with vs without estimates and `Project_Summary.pdf` copy-ready texts
