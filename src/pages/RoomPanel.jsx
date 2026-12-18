@@ -39,13 +39,13 @@ export default function RoomPanel({ role }) {
     <PhoneColumn>
       <header className="flex items-center justify-between gap-2">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-slate-900">Room panel</h1>
-          <p className="text-xs text-slate-500">Door tablet &amp; phone view</p>
+          <h1 className="text-xl font-bold tracking-tight text-slate-100">Room panel</h1>
+          <p className="text-xs text-slate-400">Door tablet &amp; phone view</p>
         </div>
         <SimulatedBadge />
       </header>
 
-      <label className="block text-xs font-medium text-slate-600">
+      <label className="block text-xs font-medium text-slate-300">
         Select room
         <select
           value={roomId}
@@ -53,10 +53,10 @@ export default function RoomPanel({ role }) {
             setRoomId(e.target.value)
             setNotice(null)
           }}
-          className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-900 shadow-2xs"
+          className="mt-1.5 w-full rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2.5 text-sm font-medium text-slate-100 shadow-xs"
         >
           {(rooms ?? []).map((r) => (
-            <option key={r.id} value={r.id}>
+            <option key={r.id} value={r.id} className="bg-slate-900 text-slate-100">
               {r.name} — {r.buildingName}
             </option>
           ))}
@@ -69,13 +69,13 @@ export default function RoomPanel({ role }) {
         <>
           <Card
             className={`border-t-4 ${stageMeta.accentBorder} ${
-              urgent ? 'ring-2 ring-amber-300/80' : ''
+              urgent ? 'ring-2 ring-amber-400/70' : ''
             }`}
           >
             <div className="flex items-start justify-between gap-2">
               <div>
-                <p className="text-lg font-bold text-slate-900">Room {room.name}</p>
-                <p className="text-xs text-slate-500">
+                <p className="text-lg font-bold text-slate-100">Room {room.name}</p>
+                <p className="text-xs text-slate-400">
                   {room.buildingName} · Floor {room.floor}
                 </p>
               </div>
@@ -92,12 +92,12 @@ export default function RoomPanel({ role }) {
                   <li key={step} className="space-y-1">
                     <div
                       className={`h-1.5 rounded-full ${
-                        isActive || isPast ? meta.bar : 'bg-slate-100'
+                        isActive || isPast ? meta.bar : 'bg-slate-800'
                       }`}
                     />
                     <span
                       className={`block text-center text-[10px] font-semibold ${
-                        isActive ? 'text-slate-900' : 'text-slate-400'
+                        isActive ? 'text-slate-100' : 'text-slate-400'
                       }`}
                     >
                       {meta.label}
@@ -107,40 +107,40 @@ export default function RoomPanel({ role }) {
               })}
             </ol>
 
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 px-3.5 py-2.5 text-sm">
-              <span className="font-medium text-slate-700">
-                <span className="font-bold tabular-nums text-slate-900">{room.people}</span>{' '}
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/70 px-3.5 py-2.5 text-sm">
+              <span className="font-medium text-slate-300">
+                <span className="font-bold tabular-nums text-slate-100">{room.people}</span>{' '}
                 {room.people === 1 ? 'person' : 'people'} inside
               </span>
-              <span className="text-xs font-semibold tabular-nums text-slate-600">
+              <span className="text-xs font-semibold tabular-nums text-slate-300">
                 {room.totalKw.toFixed(2)} kW
               </span>
             </div>
 
             {room.stayUntil && (
-              <div className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm font-semibold text-emerald-900">
+              <div className="mt-3 rounded-xl border border-emerald-500/40 bg-emerald-950/60 px-3.5 py-2.5 text-sm font-semibold text-emerald-200">
                 Stay active until <span className="tabular-nums">{room.stayUntil}</span>
               </div>
             )}
 
             {room.minutesToNextStage != null && !room.stayUntil && (
-              <div className="mt-4 rounded-xl bg-slate-900 px-4 py-3 text-white">
-                <p className="text-[11px] font-semibold tracking-wide text-slate-300 uppercase">
+              <div className="mt-4 rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 text-slate-100">
+                <p className="text-[11px] font-semibold tracking-wide text-slate-400 uppercase">
                   Countdown to next step
                 </p>
                 <p className="mt-0.5 text-3xl font-bold tabular-nums">
-                  {room.minutesToNextStage} <span className="text-base font-medium text-slate-300">min</span>
+                  {room.minutesToNextStage} <span className="text-base font-medium text-slate-400">min</span>
                 </p>
               </div>
             )}
 
-            <p className="mt-3.5 text-sm leading-relaxed text-slate-700">{MESSAGES[room.stage]}</p>
+            <p className="mt-3.5 text-sm leading-relaxed text-slate-300">{MESSAGES[room.stage]}</p>
           </Card>
 
           <Card className="space-y-3">
             <div>
-              <p className="text-sm font-bold text-slate-900">Still using this room?</p>
-              <p className="text-xs text-slate-500">Tap to pause automatic shutoff:</p>
+              <p className="text-sm font-bold text-slate-100">Still using this room?</p>
+              <p className="text-xs text-slate-400">Tap to pause automatic shutoff:</p>
             </div>
             <div className="grid grid-cols-2 gap-2.5">
               {STAY_OPTIONS.map((m) => (
@@ -148,14 +148,14 @@ export default function RoomPanel({ role }) {
                   key={m}
                   type="button"
                   onClick={() => onStay(m)}
-                  className="rounded-xl bg-emerald-600 px-3 py-3.5 text-base font-bold text-white shadow-xs shadow-emerald-600/20 hover:bg-emerald-700 active:scale-[0.98]"
+                  className="rounded-xl bg-emerald-600 px-3 py-3.5 text-base font-bold text-white shadow-xs shadow-emerald-950/40 hover:bg-emerald-500 active:scale-[0.98]"
                 >
                   + {m} min
                 </button>
               ))}
             </div>
             <InlineMessage kind={notice?.kind}>{notice?.text}</InlineMessage>
-            <p className="text-xs leading-relaxed text-slate-500">
+            <p className="text-xs leading-relaxed text-slate-400">
               Devices are never cut instantly: warn, reduce, then off. You can always extend.
             </p>
           </Card>
