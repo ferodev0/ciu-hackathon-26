@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import AppShell from './pages/AppShell.jsx'
+import Landing from './pages/Landing.jsx'
 import {
   askAssistant,
   clearSimulatedCrisis,
@@ -457,7 +458,13 @@ function AskCampusAIWidget({ role }) {
 }
 
 export default function App() {
+  const [started, setStarted] = useState(false)
   const [role, setRole] = useState(null)
+
+  if (!started) {
+    return <Landing onEnter={() => setStarted(true)} />
+  }
+
   return (
     <>
       <AppShell onRoleChange={setRole} />
