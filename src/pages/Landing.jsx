@@ -149,6 +149,82 @@ function Faq({ item }) {
   )
 }
 
+const BUILDING_COLORS = ['#f59e0b', '#fcd34d', '#cbd5e1', '#334155'] // Normal, Warning, Reduced, Off
+const BUILDING_STAGE_NAMES = ['Normal', 'Warning', 'Reduced', 'Off']
+
+// Builds the polygon list for a 4-floor isometric building. Pure geometry, no data.
+function buildingFloors() {
+  const H = 50, cx = 200, A = 100, B = 50, base = 330
+  const pts = (arr) => arr.map((p) => p.join(',')).join(' ')
+  return [0, 1, 2, 3].map((i) => {
+    const yt = base - (i + 1) * H
+    const windows = []
+    for (let side = 0; side < 2; side++) {
+      for (let w = 0; w < 3; w++) {
+        const x1 = (side === 0 ? cx - A : cx) + w * 33 + 8
+        const x2 = x1 + 20
+        const yAt = (x) => yt + (side === 0 ? (x - (cx - A)) * 0.5 : B - (x - cx) * 0.5) + 12
+        windows.push(pts([[x1, yAt(x1)], [x2, yAt(x2)], [x2, yAt(x2) + 22], [x1, yAt(x1) + 22]]))
+      }
+    }
+    return {
+      left: pts([[cx - A, yt], [cx, yt + B], [cx, yt + B + H], [cx - A, yt + H]]),
+      right: pts([[cx, yt + B], [cx + A, yt], [cx + A, yt + H], [cx, yt + B + H]]),
+      top: pts([[cx, yt - B], [cx + A, yt], [cx, yt + B], [cx - A, yt]]),
+      windows,
+    }
+  })
+}
+const FLOORS = buildingFloors()
+
+// Isometric building: floors dim and switch off from the top down, then it loops.
+function IsoBuilding() {
+  const reduce =
+    typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  const [t, setT] = useState(reduce ? 7 : 0)
+
+  useEffect(() => {
+    if (reduce) return undefined
+    const id = setInterval(() => setT((v) => (v + 1) % 16), 900)
+    return () => clearInterval(id)
+  }, [reduce])
+
+  return (
+    <figure className="mx-auto w-full max-w-sm">
+      <svg viewBox="0 0 400 380" role="img" aria-label="Illustration of a four-floor building whose floors dim and switch off one by one" className="w-full">
+        <ellipse cx="200" cy="372" rx="140" ry="14" fill="#0f172a" opacity="0.08" />
+        {FLOORS.map((f, i) => {
+          const stage = Math.max(0, Math.min(3, t - (3 - i) * 2))
+          return (
+            <g key={i}>
+              <polygon points={f.left} fill="#e2e8f0" stroke="#94a3b8" strokeWidth="0.5" />
+              <polygon points={f.right} fill="#cbd5e1" stroke="#94a3b8" strokeWidth="0.5" />
+              <polygon points={f.top} fill="#f1f5f9" stroke="#94a3b8" strokeWidth="0.5" />
+              {f.windows.map((w, j) => (
+                <polygon
+                  key={j}
+                  points={w}
+                  fill={BUILDING_COLORS[stage]}
+                  opacity={stage === 1 && (t + j) % 2 ? 0.55 : 1}
+                  style={{ transition: 'fill .5s' }}
+                />
+              ))}
+            </g>
+          )
+        })}
+      </svg>
+      <figcaption className="mt-2 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-slate-600">
+        {BUILDING_STAGE_NAMES.map((n, i) => (
+          <span key={n} className="inline-flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-sm" style={{ background: BUILDING_COLORS[i] }} aria-hidden="true" />
+            {n}
+          </span>
+        ))}
+      </figcaption>
+    </figure>
+  )
+}
+
 function PreviewMock() {
   const [tick, setTick] = useState(0)
   const [tilt, setTilt] = useState({ x: 8, y: -8 })
@@ -280,6 +356,24 @@ export default function Landing({ onEnter }) {
         <section className="px-4 pb-16">
           <PreviewMock />
         </section>
+
+        <Reveal>
+          <section className="mx-auto grid max-w-5xl items-center gap-8 px-4 pb-16 md:grid-cols-2">
+            <div>
+              <p className="text-xs font-bold tracking-[0.18em] text-slate-500">WATCH IT HAPPEN</p>
+              <h2 className="mt-2 font-serif text-3xl font-bold">One floor at a time</h2>
+              <p className="mt-3 text-sm leading-relaxed text-slate-600 sm:text-base">
+                When people leave, a floor does not just go dark. It warns first, then reduces, and only then
+                switches off. Anyone still working can press Stay.
+              </p>
+              <p className="mt-3 inline-flex items-center gap-2 text-xs text-slate-500">
+                <SimulatedBadge />
+                Illustration only, not a real building.
+              </p>
+            </div>
+            <IsoBuilding />
+          </section>
+        </Reveal>
 
         <Reveal><section className="mx-auto max-w-6xl px-4 pb-16">
           <p className="text-center text-xs font-bold tracking-[0.18em] text-slate-500">CHOOSE YOUR VIEW</p>
