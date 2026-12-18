@@ -784,3 +784,210 @@ export function getImpact({ scenario, fromBuildingId = 'b-north' } = {}) {
     finderB,
   })
 }
+
+// ============================================================================
+// Simulated Crisis Demo Trigger (strictly simulated; injects a real device/sensor
+// fault into a healthy room so the Isolation Forest detects it and Ollama/template explains it)
+// ============================================================================
+
+const CRISIS_PRESETS = Object.freeze([
+  {
+    key: 'hvac-surge',
+    headline: 'Air conditioning stuck ON in an empty room',
+    label: 'Empty-room HVAC stuck ON',
+    roomId: 'r-e202',
+    recommendedAction:
+      'Send staff to check why the smart switch stayed on, or confirm no one is inside before cutting power manually.',
+    apply: (room) => {
+      room.doorCount = 0
+      room.wifiDevices = 0
+      room.emptyMinutes = 45
+      room.stage = 'off'
+      room.plantedFault = 'crisis-hvac-surge'
+      for (const device of room.devices) {
+        if (device.type === 'ac' || device.type === 'light') {
+          device.state = 'on'
+          device.currentKw = Number(device.ratedKw.toFixed(2))
+          device.fault = 'crisis-hvac-surge'
+          device.plugCut = false
+        }
+      }
+    },
+  },
+  {
+    key: 'plug-surge',
+    headline: 'High power draw in an empty classroom',
+    label: 'Unattended full-load plug surge',
+    roomId: 'r-n101',
+    recommendedAction:
+      'Inspect the classroom for unattended equipment or a missed shutoff command. The projector will not be cut until it reaches standby.',
+    apply: (room) => {
+      room.doorCount = 0
+      room.wifiDevices = 0
+      room.emptyMinutes = 50
+      room.stage = 'off'
+      room.plantedFault = 'crisis-plug-surge'
+      for (const device of room.devices) {
+        device.state = 'on'
+        device.currentKw = Number(device.ratedKw.toFixed(2))
+        device.fault = 'crisis-plug-surge'
+        device.plugCut = false
+        device.shutdownSentAt = null
+        device.cooldownRemainingMinutes = 0
+      }
+    },
+  },
+  {
+    key: 'sensor-mismatch',
+    headline: 'Door counter and Wi-Fi count disagree',
+    label: 'Severe door vs Wi-Fi sensor mismatch',
+    roomId: 'r-n204',
+    recommendedAction:
+      'Do not turn off the room yet. The door counter may have missed entries — verify occupancy in person first.',
+    apply: (room) => {
+      // Keep doorCount at 1 so staged control never cuts power automatically on a mismatch alone
+      room.doorCount = 1
+      room.wifiDevices = 16 // ~10.7 est. people vs 1 door count (mismatch > 2)
+      room.emptyMinutes = 0
+      room.stage = 'normal'
+      room.plantedFault = 'crisis-sensor-mismatch'
+    },
+  },
+])
+
+function restoreCrisisBackup(state) {
+  if (!state.crisisBackup || !state.crisisBackup.room) return
+  const idx = state.rooms.findIndex((r) => r.id === state.crisisBackup.room.id)
+  if (idx !== -1) {
+    state.rooms[idx] = clone(state.crisisBackup.room)
+    if (state.evaluationsByRoom) {
+      delete state.evaluationsByRoom[state.crisisBackup.room.id]
+    }
+  }
+  state.crisisBackup = null
+  state.activeCrisis = null
+}
+
+/**
+ * Return the currently active simulated crisis metadata (with its latest anomaly), or null.
+ * @returns {{ key: string, label: string, roomId: string, roomName: string, triggeredAt: string, anomaly: Anomaly | null } | null}
+ */
+export function getActiveSimulatedCrisis() {
+  const state = loadState()
+  if (!state.activeCrisis) return null
+  const anomaly = (state.anomalies || []).find((a) => a.roomId === state.activeCrisis.roomId) || null
+  return {
+    ...clone(state.activeCrisis),
+    anomaly: anomaly ? clone(anomaly) : null,
+  }
+}
+
+/**
+ * Inject a simulated crisis into a healthy room, immediately run the Isolation Forest,
+ * and return the newly detected anomaly so the UI can explain it via Ollama/template.
+ * Cycles through 3 presets (hvac-surge, plug-surge, sensor-mismatch) when preset is omitted.
+ * @param {{ preset?: 'hvac-surge' | 'plug-surge' | 'sensor-mismatch' }} [options]
+ * @returns {{ crisis: object, anomaly: Anomaly | null, room: RoomState, anomalies: Anomaly[] }}
+ */
+export function triggerSimulatedCrisis({ preset } = {}) {
+  const state = loadState()
+  const prevKey = state.activeCrisis?.key || null
+  restoreCrisisBackup(state)
+
+  let chosen = null
+  if (preset) {
+    chosen = CRISIS_PRESETS.find((p) => p.key === preset)
+    if (!chosen) {
+      throw new Error(
+        `Unknown crisis preset "${String(preset)}". Allowed: ${CRISIS_PRESETS.map((p) => p.key).join(', ')}.`,
+      )
+    }
+  } else {
+    const prevIdx = prevKey ? CRISIS_PRESETS.findIndex((p) => p.key === prevKey) : -1
+    chosen = CRISIS_PRESETS[(prevIdx + 1) % CRISIS_PRESETS.length]
+  }
+
+  const room = requireRoom(state, chosen.roomId)
+  const beforeHydrated = hydrateRoom(state, room)
+  state.crisisBackup = { room: clone(room) }
+  if (state.stays && state.stays[room.id]) {
+    delete state.stays[room.id]
+  }
+
+  chosen.apply(room)
+  if (state.evaluationsByRoom) {
+    delete state.evaluationsByRoom[room.id]
+  }
+
+  // Drop any stale cached anomaly for this room so the fresh score and explanation are generated
+  state.anomalies = (state.anomalies || []).filter((a) => a.roomId !== room.id)
+
+  const hydrated = state.rooms.map((r) => hydrateRoom(state, r))
+  refreshAnomalies(state, hydrated)
+
+  const afterHydrated = hydrated.find((r) => r.id === room.id) || hydrateRoom(state, room)
+  const anomaly = (state.anomalies || []).find((a) => a.roomId === room.id) || null
+  const affectedDevices = afterHydrated.devices
+    .filter((d) => Boolean(d.fault))
+    .map((d) => ({
+      name: d.name || d.type,
+      type: d.type,
+      currentKw: d.currentKw,
+      state: d.state,
+    }))
+
+  const crisis = {
+    key: chosen.key,
+    headline: chosen.headline,
+    label: chosen.label,
+    recommendedAction: chosen.recommendedAction,
+    roomId: room.id,
+    roomName: room.name,
+    buildingName: room.buildingName,
+    triggeredAt: formatClock(state.clockMinutes),
+    simulated: true,
+    before: {
+      totalKw: beforeHydrated.totalKw,
+      doorCount: beforeHydrated.occupancy.people,
+      wifiDevices: beforeHydrated.occupancy.wifiDevices,
+      wifiEstimatedPeople: beforeHydrated.occupancy.wifiEstimatedPeople,
+      stage: beforeHydrated.stage,
+    },
+    after: {
+      totalKw: afterHydrated.totalKw,
+      doorCount: afterHydrated.occupancy.people,
+      wifiDevices: afterHydrated.occupancy.wifiDevices,
+      wifiEstimatedPeople: afterHydrated.occupancy.wifiEstimatedPeople,
+      emptyMinutes: afterHydrated.emptyMinutes,
+      stage: afterHydrated.stage,
+    },
+    affectedDevices,
+  }
+  state.activeCrisis = crisis
+  writeStorage(state)
+
+  return {
+    crisis: clone(crisis),
+    anomaly: anomaly ? clone(anomaly) : null,
+    room: afterHydrated,
+    anomalies: clone(state.anomalies),
+  }
+}
+
+/**
+ * Restore the room affected by the active simulated crisis back to its previous state
+ * and re-run the Isolation Forest.
+ * @returns {{ cleared: boolean, anomalies: Anomaly[] }}
+ */
+export function clearSimulatedCrisis() {
+  const state = loadState()
+  const hadCrisis = Boolean(state.activeCrisis || state.crisisBackup)
+  restoreCrisisBackup(state)
+  const hydrated = state.rooms.map((r) => hydrateRoom(state, r))
+  refreshAnomalies(state, hydrated)
+  writeStorage(state)
+  return {
+    cleared: hadCrisis,
+    anomalies: clone(state.anomalies),
+  }
+}

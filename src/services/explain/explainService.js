@@ -40,6 +40,31 @@ export function buildTemplateExplanation(anomaly, room) {
   return `${roomLabel} showed unusual simulated energy behavior (${summary}). Facilities have been flagged to review the room before any manual shutdown. (Template explanation)`
 }
 
+// Cache successful local-model responses and deduplicate concurrent calls per alert snapshot
+const modelCache = new Map()
+const inFlight = new Map()
+
+/**
+ * Strip leading list markers and keep up to maxSentences complete sentences
+ * so a small local model never displays a cut-off sentence fragment.
+ */
+function cleanModelText(raw, maxSentences = 2) {
+  const normalized = raw
+    .replace(/\r?\n+/g, ' ')
+    .replace(/^\s*(?:[-*]|\d+[.)]|plain-english alert:|alert:|rewrite:)\s+/i, '')
+    .replace(/\s+/g, ' ')
+    .replace(/(\d+)\.\s+(\d+)/g, '$1.$2')
+    .trim()
+
+  // Split only on punctuation followed by whitespace (never inside decimal numbers like 2.38)
+  const parts = normalized.split(/(?<=[.!?])\s+/).filter(Boolean)
+  const complete = parts.filter((part) => /[.!?]$/.test(part))
+  if (complete.length === 0) {
+    return normalized
+  }
+  return complete.slice(0, maxSentences).join(' ').trim()
+}
+
 /**
  * Request a plain-English explanation for an anomaly.
  * Never throws on network/timeout errors; always returns { text, source }.
@@ -54,53 +79,71 @@ export async function generateAnomalyExplanation(anomaly, room) {
     return { text: fallbackText, source: 'template' }
   }
 
-  const roomLabel = room ? `${room.name} (${room.buildingName || room.building})` : anomaly.roomId
-  const featuresText = (anomaly.topFeatures || []).join('; ') || 'unusual power or sensor reading'
+  const cacheKey = `${anomaly.id}:${anomaly.score}:${(anomaly.featureKeys || []).join(',')}`
+  if (modelCache.has(cacheKey)) {
+    return { text: modelCache.get(cacheKey), source: 'local-model' }
+  }
+  if (inFlight.has(cacheKey)) {
+    return inFlight.get(cacheKey)
+  }
+
+  const factsWithoutTag = fallbackText.replace(/\s*\(Template explanation\)\s*$/i, '').trim()
   const prompt = [
-    'You are an assistant for a campus energy monitoring app.',
-    'Write 2 short, plain-English sentences explaining this anomaly to a facilities staff member.',
-    'Do not invent numbers. Do not claim power was automatically cut unless stated.',
-    `Room: ${roomLabel}`,
-    `Anomaly score: ${anomaly.score} (0 to 1, higher is more unusual)`,
-    `Key signals: ${featuresText}`,
-    `Door counter: ${room?.reading?.doorCount ?? 'unknown'}, anonymous Wi-Fi devices: ${room?.reading?.wifiDevices ?? 'unknown'}`,
-    `Total power: ${room?.reading?.totalKw ?? 'unknown'} kW`,
+    'Rewrite this building alert in 2 friendly, plain-English sentences for a campus staff member.',
+    'Sentence 1: say what looks wrong using the exact numbers given. Sentence 2: say what to check.',
+    'No jargon, no bullet points, no numbering, and do not put spaces inside decimal numbers.',
+    `Alert: ${factsWithoutTag}`,
+    'Plain-English alert:',
   ].join('\n')
 
-  const controller = typeof AbortController === 'function' ? new AbortController() : null
-  const timeoutId = controller
-    ? setTimeout(() => controller.abort(), ASSUMPTIONS.ollamaTimeoutMs)
-    : null
+  const task = (async () => {
+    const controller = typeof AbortController === 'function' ? new AbortController() : null
+    const timeoutId = controller
+      ? setTimeout(() => controller.abort(), ASSUMPTIONS.ollamaTimeoutMs)
+      : null
 
-  try {
-    const endpoint = `${ASSUMPTIONS.ollamaUrl.replace(/\/+$/, '')}/api/generate`
-    const response = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model: ASSUMPTIONS.ollamaModel,
-        prompt,
-        stream: false,
-      }),
-      signal: controller?.signal,
-    })
+    try {
+      const endpoint = `${ASSUMPTIONS.ollamaUrl.replace(/\/+$/, '')}/api/generate`
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: ASSUMPTIONS.ollamaModel,
+          prompt,
+          stream: false,
+          keep_alive: '30m',
+          options: {
+            num_predict: 120,
+            temperature: 0.2,
+            stop: ['\n\n'],
+          },
+        }),
+        signal: controller?.signal,
+      })
 
-    if (!response.ok) {
+      if (!response.ok) {
+        return { text: fallbackText, source: 'template' }
+      }
+
+      const payload = await response.json()
+      const rawText = typeof payload?.response === 'string' ? payload.response.trim() : ''
+      const text = cleanModelText(rawText, 2)
+      if (!text || text.length < 20) {
+        return { text: fallbackText, source: 'template' }
+      }
+
+      modelCache.set(cacheKey, text)
+      return { text, source: 'local-model' }
+    } catch {
       return { text: fallbackText, source: 'template' }
+    } finally {
+      if (timeoutId !== null) {
+        clearTimeout(timeoutId)
+      }
+      inFlight.delete(cacheKey)
     }
+  })()
 
-    const payload = await response.json()
-    const text = typeof payload?.response === 'string' ? payload.response.trim() : ''
-    if (!text) {
-      return { text: fallbackText, source: 'template' }
-    }
-
-    return { text, source: 'local-model' }
-  } catch {
-    return { text: fallbackText, source: 'template' }
-  } finally {
-    if (timeoutId !== null) {
-      clearTimeout(timeoutId)
-    }
-  }
+  inFlight.set(cacheKey, task)
+  return task
 }
