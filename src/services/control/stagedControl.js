@@ -5,7 +5,7 @@ import {
   CONTROL_THRESHOLDS,
   PROJECTOR_COOLDOWN_MINUTES,
 } from '../simulation/config.js'
-import { timeStringToMinutes } from '../simulation/seedData.js'
+import { formatClock, timeStringToMinutes } from '../simulation/seedData.js'
 
 /**
  * Validates stage thresholds (for default config and staff settings).
@@ -15,8 +15,7 @@ export function validateThresholds(thresholds = CONTROL_THRESHOLDS) {
   const reduce = thresholds?.reduceMinutes
   const off = thresholds?.offMinutes
 
-  const values = [warn, reduce, off]
-  for (const val of values) {
+  for (const val of [warn, reduce, off]) {
     if (
       typeof val !== 'number' ||
       !Number.isInteger(val) ||
@@ -38,6 +37,7 @@ export function validateThresholds(thresholds = CONTROL_THRESHOLDS) {
 
 /**
  * Finds the schedule entry currently active for a room, if any.
+ * Supports start/end as either minutes-from-midnight numbers or "HH:MM" strings.
  */
 export function getActiveScheduleEntry(schedules, roomId, dayType, currentTimeMinutes) {
   if (!Array.isArray(schedules)) return null
@@ -53,34 +53,35 @@ export function getActiveScheduleEntry(schedules, roomId, dayType, currentTimeMi
   )
 }
 
+function normalOperatingKw(device) {
+  return device.type === 'ac'
+    ? Number((device.ratedKw * 0.65).toFixed(2))
+    : Number((device.ratedKw * 0.95).toFixed(2))
+}
+
 /**
- * Fail-safe helper: ensures all non-faulted devices stay ON if controller fails.
+ * Fail-safe helper: ensures devices stay ON if controller throws an error.
  */
 function keepDevicesOn(devices) {
   if (!Array.isArray(devices)) return []
   return devices.map((device) => ({
     ...device,
     state: 'on',
-    currentKw: device.ratedKw,
+    currentKw: normalOperatingKw(device),
     shutdownSentAt: null,
     cooldownRemainingMinutes: 0,
     plugCut: false,
   }))
 }
 
-/**
- * Computes reduced power for a device (lights dimmed to 50%, AC set back to 55%).
- * Projectors are not cut during the reduced stage.
- */
 function reduceDevice(device) {
-  if (device.fault) {
-    return { ...device }
-  }
+  if (device.fault) return { ...device }
+
   if (device.type === 'light') {
     return {
       ...device,
       state: 'reduced',
-      currentKw: Number((device.ratedKw * 0.5).toFixed(3)),
+      currentKw: Number((device.ratedKw * 0.45).toFixed(2)),
       plugCut: false,
     }
   }
@@ -88,29 +89,24 @@ function reduceDevice(device) {
     return {
       ...device,
       state: 'reduced',
-      currentKw: Number((device.ratedKw * 0.55).toFixed(3)),
+      currentKw: Number((device.ratedKw * 0.4).toFixed(2)),
       plugCut: false,
     }
   }
-  // Projector stays active (or gently dimmed) during reduced stage; never cut yet.
+  // Projector stays active (not cut) during reduced stage.
   return {
     ...device,
     state: device.state === 'off' ? 'off' : 'reduced',
-    currentKw: device.state === 'off' ? 0 : Number((device.ratedKw * 0.8).toFixed(3)),
+    currentKw: device.state === 'off' ? 0 : Number((device.ratedKw * 0.75).toFixed(2)),
   }
 }
 
-/**
- * Restores a device to normal ON state (e.g., when room is occupied, in class, or Stay is active).
- */
 function restoreDeviceOn(device) {
-  if (device.fault) {
-    return { ...device }
-  }
+  if (device.fault) return { ...device }
   return {
     ...device,
     state: 'on',
-    currentKw: device.ratedKw,
+    currentKw: normalOperatingKw(device),
     shutdownSentAt: null,
     cooldownRemainingMinutes: 0,
     plugCut: false,
@@ -118,25 +114,20 @@ function restoreDeviceOn(device) {
 }
 
 /**
- * Switches off a device in the OFF stage while strictly honoring:
- * 1) Hardware fault simulation (planted anomalies stay visible to the anomaly detector),
+ * Switches off a device in the OFF stage while strictly enforcing:
+ * 1) Planted fault simulation (anomalous devices stay unresponsive so Isolation Forest flags them),
  * 2) Projector protection rule: send shutdown command first, wait until power drops to
  *    standby level, and only then cut the smart plug.
  */
 function switchOffDevice(device, currentTimeMinutes, cooldownMinutes, actions) {
-  // Planted anomaly faults keep the device stuck ON despite smart-plug command.
   if (device.fault) {
-    actions.push({
-      type: 'fault-unresponsive',
-      deviceId: device.id,
-      deviceType: device.type,
-      message: `${device.name} did not respond to smart-plug off command (simulated fault).`,
-    })
-    return { ...device, state: 'on', currentKw: device.ratedKw, plugCut: false }
+    actions.push(
+      `${device.name || device.type} did not respond to smart-plug off command (simulated fault).`,
+    )
+    return { ...device }
   }
 
   if (device.type === 'projector') {
-    // Already cut safely after reaching standby
     if (device.state === 'off' && device.plugCut) {
       return {
         ...device,
@@ -149,12 +140,10 @@ function switchOffDevice(device, currentTimeMinutes, cooldownMinutes, actions) {
 
     // Step 1: Send shutdown command first; do NOT cut plug yet!
     if (device.shutdownSentAt == null) {
-      const coolingKw = Number(Math.max(device.standbyKw + 0.08, device.ratedKw * 0.35).toFixed(3))
-      actions.push({
-        type: 'projector-shutdown',
-        deviceId: device.id,
-        message: `Sent shutdown command to ${device.name}. Keeping smart plug ON until power drops to standby (${device.standbyKw} kW).`,
-      })
+      const coolingKw = Number(Math.max(device.standbyKw + 0.08, device.ratedKw * 0.35).toFixed(2))
+      actions.push(
+        `Projector: sent shutdown command first; keeping smart plug ON until power reaches standby (${device.standbyKw} kW).`,
+      )
       return {
         ...device,
         state: 'cooling',
@@ -165,16 +154,14 @@ function switchOffDevice(device, currentTimeMinutes, cooldownMinutes, actions) {
       }
     }
 
-    // Step 2: Check whether projector has cooled down to standby power level.
+    // Step 2: Wait for cooldown until projector reaches standby power level.
     const elapsedCooldown = currentTimeMinutes - device.shutdownSentAt
     if (elapsedCooldown < cooldownMinutes) {
       const remaining = Math.max(1, Math.ceil(cooldownMinutes - elapsedCooldown))
-      const coolingKw = Number((device.standbyKw + 0.05).toFixed(3))
-      actions.push({
-        type: 'projector-cooling',
-        deviceId: device.id,
-        message: `${device.name} cooling down (${remaining} min left, ${coolingKw} kW > standby ${device.standbyKw} kW). Smart plug kept ON.`,
-      })
+      const coolingKw = Number((device.standbyKw + 0.05).toFixed(2))
+      actions.push(
+        `Projector cooling down (${remaining} min left, ${coolingKw} kW > standby ${device.standbyKw} kW). Smart plug kept ON.`,
+      )
       return {
         ...device,
         state: 'cooling',
@@ -184,40 +171,10 @@ function switchOffDevice(device, currentTimeMinutes, cooldownMinutes, actions) {
       }
     }
 
-    // Step 3: Power has fallen to standby level — safe to cut smart plug now!
-    // First confirm standby level, then cut plug.
-    if (device.currentKw > device.standbyKw) {
-      // Transition to standby on the tick cooldown reaches 0, then cut on standby verification.
-      const atStandby = {
-        ...device,
-        state: 'standby',
-        currentKw: device.standbyKw,
-        cooldownRemainingMinutes: 0,
-        plugCut: false,
-      }
-      actions.push({
-        type: 'projector-standby-reached',
-        deviceId: device.id,
-        message: `${device.name} reached standby power (${device.standbyKw} kW).`,
-      })
-      actions.push({
-        type: 'projector-cut-plug',
-        deviceId: device.id,
-        message: `Cut smart plug for ${device.name} after standby power confirmed.`,
-      })
-      return {
-        ...atStandby,
-        state: 'off',
-        currentKw: 0,
-        plugCut: true,
-      }
-    }
-
-    actions.push({
-      type: 'projector-cut-plug',
-      deviceId: device.id,
-      message: `Cut smart plug for ${device.name} at standby level.`,
-    })
+    // Step 3: Standby power reached — safe to cut smart plug now!
+    actions.push(
+      `Projector reached standby (${device.standbyKw} kW); smart plug cut (simulated).`,
+    )
     return {
       ...device,
       state: 'off',
@@ -227,26 +184,20 @@ function switchOffDevice(device, currentTimeMinutes, cooldownMinutes, actions) {
     }
   }
 
-  // Standard lights and AC: cut smart plug directly in OFF stage.
   if (device.state !== 'off') {
-    actions.push({
-      type: 'plug-off',
-      deviceId: device.id,
-      deviceType: device.type,
-      message: `Switched off ${device.name} via smart plug (simulated).`,
-    })
+    actions.push(`Switched off ${device.name || device.type} via smart plug (simulated).`)
   }
   return {
     ...device,
     state: 'off',
-    currentKw: 0,
+    currentKw: device.standbyKw,
     plugCut: true,
   }
 }
 
 /**
  * Evaluates staged control for a single room.
- * Guaranteed fail-safe: if any internal error happens, returns stage "normal" and keeps devices ON.
+ * Guaranteed fail-safe: if any internal error occurs, returns stage "normal" and keeps devices ON.
  */
 export function evaluateRoomControl({
   room,
@@ -280,26 +231,28 @@ export function evaluateRoomControl({
 
     // 1. Scheduled class blocks staged control.
     if (activeSchedule && activeSchedule.kind === 'class') {
-      const updatedDevices = devices.map(restoreDeviceOn)
+      const startLabel = formatClock(timeStringToMinutes(activeSchedule.start))
+      const endLabel = formatClock(timeStringToMinutes(activeSchedule.end))
+      actions.push(`Paused during scheduled class (${startLabel}-${endLabel}).`)
       return {
         stage: 'normal',
         minutesToNextStage: null,
         actions,
-        devices: updatedDevices,
+        devices: devices.map(restoreDeviceOn),
         blockedBy: 'scheduled-class',
         failSafeTriggered: false,
-        reason: `Scheduled class (${activeSchedule.start}-${activeSchedule.end}) blocks staged control.`,
+        reason: `Scheduled class (${startLabel}-${endLabel}) blocks staged control.`,
       }
     }
 
     // 2. Active Stay override blocks staged control.
     if (activeStay && activeStay.remainingMinutes > 0) {
-      const updatedDevices = devices.map(restoreDeviceOn)
+      actions.push(`Paused by Stay override (${activeStay.remainingMinutes} min remaining).`)
       return {
         stage: 'normal',
-        minutesToNextStage: activeStay.remainingMinutes,
+        minutesToNextStage: null,
         actions,
-        devices: updatedDevices,
+        devices: devices.map(restoreDeviceOn),
         blockedBy: 'stay-override',
         failSafeTriggered: false,
         reason: `Stay override active (${activeStay.remainingMinutes} min remaining). Staged control paused.`,
@@ -308,7 +261,11 @@ export function evaluateRoomControl({
 
     // 3. Room is occupied -> normal stage.
     if (occupancy.people > 0) {
-      const updatedDevices = devices.map(restoreDeviceOn)
+      // Keep planted non-power anomaly rooms (like sensor-mismatch) devices untouched if already set
+      const updatedDevices =
+        room.plantedFault === 'sensor-mismatch'
+          ? devices.map((d) => ({ ...d }))
+          : devices.map(restoreDeviceOn)
       return {
         stage: 'normal',
         minutesToNextStage: null,
@@ -320,7 +277,7 @@ export function evaluateRoomControl({
       }
     }
 
-    // 4. Room is empty -> apply staged thresholds (warn -> reduce -> off).
+    // 4. Room is empty -> staged thresholds (warn -> reduce -> off).
     const minsEmpty = Math.max(0, Number(emptyMinutes) || 0)
 
     if (minsEmpty < validThresholds.warnMinutes) {
@@ -337,10 +294,9 @@ export function evaluateRoomControl({
 
     if (minsEmpty < validThresholds.reduceMinutes) {
       const minutesToReduce = Math.ceil(validThresholds.reduceMinutes - minsEmpty)
-      actions.push({
-        type: 'warn',
-        message: `Room empty for ${minsEmpty} min. Press Stay to keep devices on; power reduction starts in ${minutesToReduce} min.`,
-      })
+      actions.push(
+        `Show warning on Room Panel: press Stay to keep room active (${minutesToReduce} min until reduce).`,
+      )
       return {
         stage: 'warning',
         minutesToNextStage: minutesToReduce,
@@ -355,10 +311,9 @@ export function evaluateRoomControl({
     if (minsEmpty < validThresholds.offMinutes) {
       const minutesToOff = Math.ceil(validThresholds.offMinutes - minsEmpty)
       const updatedDevices = devices.map(reduceDevice)
-      actions.push({
-        type: 'reduce',
-        message: `Reduced lighting and AC power after ${minsEmpty} empty minutes. Switch-off in ${minutesToOff} min unless Stay is pressed.`,
-      })
+      actions.push(
+        `Reduce lights and set AC to eco mode (simulated). Switch-off in ${minutesToOff} min unless Stay is pressed.`,
+      )
       return {
         stage: 'reduced',
         minutesToNextStage: minutesToOff,
@@ -366,7 +321,7 @@ export function evaluateRoomControl({
         devices: updatedDevices,
         blockedBy: null,
         failSafeTriggered: false,
-        reason: `Reduced stage: lights and AC dimmed/set back. Full switch-off in ${minutesToOff} min.`,
+        reason: `Reduced stage: lights and AC reduced. Full switch-off in ${minutesToOff} min.`,
       }
     }
 
@@ -380,13 +335,13 @@ export function evaluateRoomControl({
 
     return {
       stage: 'off',
-      minutesToNextStage: 0,
+      minutesToNextStage: null,
       actions,
       devices: updatedDevices,
       blockedBy: null,
       failSafeTriggered: false,
       reason: hasCoolingProjector
-        ? 'Off stage: lights and AC cut; projector is cooling down before cutting its smart plug.'
+        ? 'Off stage: lights and AC switched off; projector is cooling down before cutting its smart plug.'
         : 'Off stage: room empty beyond threshold; smart plugs switched off.',
     }
   } catch (error) {
@@ -394,12 +349,7 @@ export function evaluateRoomControl({
     return {
       stage: 'normal',
       minutesToNextStage: null,
-      actions: [
-        {
-          type: 'fail-safe',
-          message: 'Controller error occurred — fail-safe kept all devices ON.',
-        },
-      ],
+      actions: ['Fail-safe active: controller error occurred, devices kept on.'],
       devices: keepDevicesOn(devices),
       blockedBy: 'fail-safe',
       failSafeTriggered: true,

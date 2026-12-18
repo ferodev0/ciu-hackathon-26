@@ -1,50 +1,45 @@
-// Central configuration and labeled assumptions for Campus Energy Guard.
-// All values here are simulated hackathon assumptions and must be labeled in the UI.
+// Simulation-specific defaults layered on top of shared src/services/config.js.
+// Keeps all shared thresholds and assumptions synchronized with Ferhat's config.
 
-export const STORAGE_KEY = 'campus-energy-guard-state-v1'
+import {
+  ALLOWED_DAY_TYPES,
+  ALLOWED_ROLES,
+  ASSUMPTIONS,
+  ASSUMPTION_LABELS,
+  STORAGE_KEY,
+} from '../config.js'
 
-export const DEFAULT_SEED = 20261218
+export { ALLOWED_DAY_TYPES, ALLOWED_ROLES, ASSUMPTIONS, ASSUMPTION_LABELS, STORAGE_KEY }
+
+export const DEFAULT_SEED = ASSUMPTIONS.randomSeed
 
 export const CONTROL_THRESHOLDS = Object.freeze({
-  warnMinutes: 10,
-  reduceMinutes: 15,
-  offMinutes: 20,
+  warnMinutes: ASSUMPTIONS.warnMinutes,
+  reduceMinutes: ASSUMPTIONS.reduceMinutes,
+  offMinutes: ASSUMPTIONS.offMinutes,
   minMinutes: 1,
   maxMinutes: 120,
 })
 
 export const OCCUPANCY_CONFIG = Object.freeze({
-  devicesPerPerson: 1.5,
-  mismatchTolerancePeople: 2,
+  devicesPerPerson: ASSUMPTIONS.wifiDevicesPerPerson,
+  mismatchTolerancePeople: ASSUMPTIONS.occupancyMismatchThreshold,
 })
 
-export const STAY_ALLOWED_MINUTES = Object.freeze([15, 30, 60, 120])
+export const STAY_ALLOWED_MINUTES = ASSUMPTIONS.allowedStayMinutes
 
-export const SIMULATION_ALLOWED_SPEEDS = Object.freeze([1, 2, 5, 10, 15, 30, 60])
+export const SIMULATION_ALLOWED_SPEEDS = ASSUMPTIONS.allowedSpeeds
 
 export const FINDER_CONFIG = Object.freeze({
-  minBreakMinutes: 1,
-  maxBreakMinutes: 60,
+  minBreakMinutes: ASSUMPTIONS.breakMinMinutes,
+  maxBreakMinutes: ASSUMPTIONS.breakMaxMinutes,
   walkingBreakDivisor: 2,
 })
 
 export const PROJECTOR_COOLDOWN_MINUTES = 2
 
-export const ALLOWED_ROLES = Object.freeze(['student', 'staff'])
-
-export const ALLOWED_DAY_TYPES = Object.freeze(['exam-week', 'normal'])
-
 export const DEFAULT_ASSUMPTIONS = Object.freeze({
-  warnMinutes: CONTROL_THRESHOLDS.warnMinutes,
-  reduceMinutes: CONTROL_THRESHOLDS.reduceMinutes,
-  offMinutes: CONTROL_THRESHOLDS.offMinutes,
-  devicesPerPerson: OCCUPANCY_CONFIG.devicesPerPerson,
-  mismatchTolerancePeople: OCCUPANCY_CONFIG.mismatchTolerancePeople,
+  ...ASSUMPTIONS,
   projectorCooldownMinutes: PROJECTOR_COOLDOWN_MINUTES,
-  emissionFactorKgPerKwh: 0.44,
-  aiServerPowerKw: 0.08,
-  aiServerRenewableAssumption: true,
-  walkingRule:
-    'One-way walking time must be at most half the break (floor(breakMinutes / 2): 15 min -> 7 min, 5 min -> 2 min).',
-  note: 'All campus rooms, occupancy readings, smart plugs, projector commands, and energy figures are simulated estimates.',
+  simulated: true,
 })

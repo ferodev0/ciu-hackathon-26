@@ -8,20 +8,24 @@ import { OCCUPANCY_CONFIG } from '../simulation/config.js'
  * Estimates room occupancy from a door counter reading and cross-checks
  * it against the anonymous Wi-Fi device count (wifiDevices / devicesPerPerson).
  */
-export function estimateOccupancy(reading, config = OCCUPANCY_CONFIG) {
-  if (!reading || typeof reading !== 'object') {
+export function estimateOccupancy(readingOrRoom, config = OCCUPANCY_CONFIG) {
+  if (!readingOrRoom || typeof readingOrRoom !== 'object') {
     throw new Error('Invalid reading provided for occupancy estimation.')
   }
 
-  const doorCount = Math.max(0, Math.round(Number(reading.doorCount ?? 0)))
-  const wifiDevices = Math.max(0, Math.round(Number(reading.wifiDevices ?? 0)))
+  const doorCount = Math.max(0, Math.round(Number(readingOrRoom.doorCount ?? 0)))
+  const wifiDevices = Math.max(0, Math.round(Number(readingOrRoom.wifiDevices ?? 0)))
 
   if (!Number.isFinite(doorCount) || !Number.isFinite(wifiDevices)) {
     throw new Error('Door counter and Wi-Fi device counts must be valid numbers.')
   }
 
-  const devicesPerPerson = config.devicesPerPerson ?? OCCUPANCY_CONFIG.devicesPerPerson
-  const tolerance = config.mismatchTolerancePeople ?? OCCUPANCY_CONFIG.mismatchTolerancePeople
+  const devicesPerPerson =
+    config.wifiDevicesPerPerson ?? config.devicesPerPerson ?? OCCUPANCY_CONFIG.devicesPerPerson
+  const tolerance =
+    config.occupancyMismatchThreshold ??
+    config.mismatchTolerancePeople ??
+    OCCUPANCY_CONFIG.mismatchTolerancePeople
 
   const rawWifiPeople = wifiDevices / devicesPerPerson
   const wifiEstimatedPeople = Number(rawWifiPeople.toFixed(1))
@@ -30,7 +34,7 @@ export function estimateOccupancy(reading, config = OCCUPANCY_CONFIG) {
 
   return {
     people: doorCount,
-    source: 'door-counter',
+    source: 'door counter (Wi-Fi cross-checked)',
     doorCount,
     wifiDevices,
     wifiEstimatedPeople,
@@ -43,8 +47,8 @@ export function estimateOccupancy(reading, config = OCCUPANCY_CONFIG) {
 }
 
 /**
- * Looks up a room's latest reading in simulation state and returns its
- * occupancy estimate. Throws on unknown roomId.
+ * Looks up a room in simulation state and returns its occupancy estimate.
+ * Throws on unknown roomId.
  */
 export function getOccupancyEstimateFromState(state, roomId) {
   if (!state || !Array.isArray(state.rooms)) {
@@ -53,13 +57,9 @@ export function getOccupancyEstimateFromState(state, roomId) {
 
   const room = state.rooms.find((r) => r.id === roomId)
   if (!room) {
-    throw new Error(`Unknown room id: "${roomId}".`)
+    throw new Error(`Unknown room: ${roomId}`)
   }
 
-  const reading = state.readingsByRoom?.[roomId]
-  if (!reading) {
-    throw new Error(`No reading available for room "${roomId}".`)
-  }
-
-  return estimateOccupancy(reading, state.assumptions)
+  const sourceReading = state.readingsByRoom?.[roomId] ?? room
+  return estimateOccupancy(sourceReading, state.assumptions ?? OCCUPANCY_CONFIG)
 }

@@ -1,5 +1,7 @@
 // Simulation clock and state engine for Campus Energy Guard.
 // Stores simulation state in localStorage (no personal data) with an in-memory fallback.
+// Hydrated rooms and clock shapes are directly compatible with dataService.js,
+// anomalyService.js, impactService.js, and Sinem's UI screens.
 
 import {
   createStayOverride,
@@ -21,22 +23,23 @@ import {
 } from './config.js'
 import {
   BUILDINGS,
-  INITIAL_ROOM_PROFILES,
   ROOM_IDS,
-  SEED_ROOMS,
-  SEED_SCHEDULES,
-  createSeedDevices,
+  createInitialRooms,
+  createInitialSchedules,
   createSeededRandom,
-  getBuildingName,
-  minutesToTimeString,
+  formatClock,
 } from './seedData.js'
 
 const START_TIME_BY_DAY_TYPE = Object.freeze({
-  'exam-week': 19 * 60, // 19:00 exam-week evening
+  'exam-week': 20 * 60, // 20:00 exam-week evening (matches dataService.js)
   normal: 10 * 60, // 10:00 normal campus day
 })
 
 let memoryState = null
+
+function clone(value) {
+  return JSON.parse(JSON.stringify(value))
+}
 
 function hasLocalStorage() {
   try {
@@ -47,26 +50,26 @@ function hasLocalStorage() {
 }
 
 function saveState(state) {
-  memoryState = state
+  memoryState = clone(state)
   if (hasLocalStorage()) {
     try {
       globalThis.localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
     } catch {
-      // Ignore storage quota / private-mode errors and keep in-memory state.
+      // Ignore quota / restricted-storage errors and keep in-memory state.
     }
   }
 }
 
 function loadPersistedState() {
-  if (memoryState) return memoryState
+  if (memoryState) return clone(memoryState)
   if (hasLocalStorage()) {
     try {
       const raw = globalThis.localStorage.getItem(STORAGE_KEY)
       if (raw) {
         const parsed = JSON.parse(raw)
-        if (parsed && Array.isArray(parsed.rooms) && parsed.clock) {
-          memoryState = parsed
-          return memoryState
+        if (parsed && Array.isArray(parsed.rooms) && typeof parsed.clockMinutes === 'number') {
+          memoryState = clone(parsed)
+          return parsed
         }
       }
     } catch {
@@ -76,37 +79,98 @@ function loadPersistedState() {
   return null
 }
 
-function sumDevicePower(devices, typeFilter = null) {
-  const total = devices.reduce((acc, device) => {
-    if (typeFilter && device.type !== typeFilter) return acc
-    return acc + (Number(device.currentKw) || 0)
-  }, 0)
-  return Number(total.toFixed(3))
+function sumCurrentKw(devices) {
+  return Number(
+    (devices || []).reduce((sum, d) => sum + (Number(d.currentKw) || 0), 0).toFixed(2),
+  )
 }
 
-function sumRatedPower(devices) {
-  const total = devices.reduce((acc, device) => acc + (Number(device.ratedKw) || 0), 0)
-  return Number(total.toFixed(3))
+function sumRatedKw(devices) {
+  return Number(
+    (devices || []).reduce((sum, d) => sum + (Number(d.ratedKw) || 0), 0).toFixed(2),
+  )
 }
 
-function buildReading(roomId, currentTimeMinutes, doorCount, wifiDevices, devices, assumptions, noiseKw = 0) {
-  const occupancy = estimateOccupancy({ doorCount, wifiDevices }, assumptions)
-  const rawTotalKw = sumDevicePower(devices)
-  const totalKw = rawTotalKw > 0 ? Number(Math.max(0, rawTotalKw + noiseKw).toFixed(3)) : 0
-  const acKw = sumDevicePower(devices, 'ac')
+function isOpenStudySchedule(scheduleEntry) {
+  return Boolean(
+    scheduleEntry &&
+      (scheduleEntry.kind === 'open study' || scheduleEntry.kind === 'open-study'),
+  )
+}
+
+/**
+ * Hydrates a raw room with latest occupancy, staged control evaluation, schedule,
+ * active Stay, and power totals — matching dataService.js, anomalyService.js, and impactService.js.
+ */
+export function hydrateRoom(state, room) {
+  const clockMinutes = state.clockMinutes
+  const dayType = state.dayType ?? 'exam-week'
+  const assumptions = state.assumptions ?? DEFAULT_ASSUMPTIONS
+  const thresholds = state.thresholds ?? {
+    warnMinutes: CONTROL_THRESHOLDS.warnMinutes,
+    reduceMinutes: CONTROL_THRESHOLDS.reduceMinutes,
+    offMinutes: CONTROL_THRESHOLDS.offMinutes,
+  }
+
+  const occupancy = estimateOccupancy(room, assumptions)
+  const scheduleNow = getActiveScheduleEntry(state.schedules, room.id, dayType, clockMinutes)
+  const activeStay = getActiveStay(state.stays, room.id, clockMinutes)
+  const storedEval = state.evaluationsByRoom?.[room.id]
+
+  const evaluation =
+    storedEval ??
+    evaluateRoomControl({
+      room,
+      devices: room.devices,
+      occupancy,
+      scheduleEntries: state.schedules,
+      activeStay,
+      emptyMinutes: room.emptyMinutes,
+      currentTimeMinutes: clockMinutes,
+      dayType,
+      thresholds,
+      projectorCooldownMinutes: PROJECTOR_COOLDOWN_MINUTES,
+    })
+
+  const totalKw = sumCurrentKw(room.devices)
+  const ratedKw = sumRatedKw(room.devices)
+  const energy = state.energyByRoom?.[room.id] ?? { withSystemKwh: 0, withoutSystemKwh: 0 }
+  const freeSeats = Math.max(0, room.capacity - occupancy.people)
 
   return {
-    roomId,
-    time: minutesToTimeString(currentTimeMinutes),
-    timeMinutes: currentTimeMinutes,
-    doorCount: occupancy.doorCount,
-    wifiDevices: occupancy.wifiDevices,
-    wifiEstimatedPeople: occupancy.wifiEstimatedPeople,
-    occupancyDiff: occupancy.diffPeople,
-    mismatch: occupancy.mismatch,
-    acKw,
+    id: room.id,
+    name: room.name,
+    building: room.building,
+    buildingName: room.buildingName,
+    floor: room.floor,
+    capacity: room.capacity,
+    type: room.type,
+    walkMinutes: { ...room.walkMinutes },
+    devices: clone(room.devices),
+    reading: {
+      roomId: room.id,
+      time: formatClock(clockMinutes),
+      doorCount: occupancy.doorCount,
+      wifiDevices: occupancy.wifiDevices,
+      totalKw,
+    },
+    occupancy,
+    stage: evaluation.stage,
+    minutesToNextStage: evaluation.minutesToNextStage,
+    actions: clone(evaluation.actions ?? []),
+    blockedBy: evaluation.blockedBy ?? null,
+    failSafeTriggered: Boolean(evaluation.failSafeTriggered),
+    controlReason: evaluation.reason ?? '',
+    emptyMinutes: room.emptyMinutes,
+    activeStay,
+    scheduleNow,
+    isOpenForStudy: isOpenStudySchedule(scheduleNow),
+    freeSeats,
     totalKw,
-    isEmpty: occupancy.people === 0,
+    ratedKw,
+    dailyKwhUsed: energy.withSystemKwh,
+    dailyKwhWithout: energy.withoutSystemKwh,
+    dailyKwhSaved: Number(Math.max(0, energy.withoutSystemKwh - energy.withSystemKwh).toFixed(4)),
     simulated: true,
   }
 }
@@ -119,48 +183,39 @@ export function createInitialSimulationState({ dayType = 'exam-week', seed = DEF
     throw new Error(`Invalid dayType "${String(dayType)}". Allowed: ${ALLOWED_DAY_TYPES.join(', ')}.`)
   }
 
-  const startTimeMinutes = START_TIME_BY_DAY_TYPE[dayType]
-  const seedDevices = createSeedDevices()
-  const devicesByRoom = {}
-  const emptyMinutesByRoom = {}
-  const readingsByRoom = {}
-  const evaluationsByRoom = {}
-  const energyByRoom = {}
-  const stayOverridesByRoom = {}
-
+  const clockMinutes = START_TIME_BY_DAY_TYPE[dayType]
+  const rooms = createInitialRooms()
+  const schedules = createInitialSchedules()
   const thresholds = {
     warnMinutes: CONTROL_THRESHOLDS.warnMinutes,
     reduceMinutes: CONTROL_THRESHOLDS.reduceMinutes,
     offMinutes: CONTROL_THRESHOLDS.offMinutes,
   }
-
   const assumptions = {
     ...DEFAULT_ASSUMPTIONS,
     ...thresholds,
   }
 
-  for (const room of SEED_ROOMS) {
-    const roomDevices = seedDevices.filter((d) => d.roomId === room.id)
-    const profile = INITIAL_ROOM_PROFILES[room.id] ?? { doorCount: 0, wifiDevices: 0, emptyMinutes: 0 }
+  const evaluationsByRoom = {}
+  const energyByRoom = {}
 
-    devicesByRoom[room.id] = roomDevices
-    emptyMinutesByRoom[room.id] = profile.emptyMinutes
-
-    const occupancy = estimateOccupancy(profile, assumptions)
+  for (const room of rooms) {
+    const occupancy = estimateOccupancy(room, assumptions)
     const evaluation = evaluateRoomControl({
       room,
-      devices: roomDevices,
+      devices: room.devices,
       occupancy,
-      scheduleEntries: SEED_SCHEDULES,
+      scheduleEntries: schedules,
       activeStay: null,
-      emptyMinutes: profile.emptyMinutes,
-      currentTimeMinutes: startTimeMinutes,
+      emptyMinutes: room.emptyMinutes,
+      currentTimeMinutes: clockMinutes,
       dayType,
       thresholds,
       projectorCooldownMinutes: PROJECTOR_COOLDOWN_MINUTES,
     })
 
-    devicesByRoom[room.id] = evaluation.devices
+    room.stage = evaluation.stage
+    room.devices = evaluation.devices
     evaluationsByRoom[room.id] = {
       stage: evaluation.stage,
       minutesToNextStage: evaluation.minutesToNextStage,
@@ -169,53 +224,34 @@ export function createInitialSimulationState({ dayType = 'exam-week', seed = DEF
       failSafeTriggered: evaluation.failSafeTriggered,
       reason: evaluation.reason,
     }
-
-    readingsByRoom[room.id] = buildReading(
-      room.id,
-      startTimeMinutes,
-      profile.doorCount,
-      profile.wifiDevices,
-      evaluation.devices,
-      assumptions,
-      0,
-    )
-
-    energyByRoom[room.id] = {
-      withSystemKwh: 0,
-      withoutSystemKwh: 0,
-    }
+    energyByRoom[room.id] = { withSystemKwh: 0, withoutSystemKwh: 0 }
   }
 
   return {
     version: 1,
     seed,
     simulated: true,
+    clockMinutes,
+    startTimeMinutes: clockMinutes,
+    elapsedMinutes: 0,
+    running: false,
+    speed: 1,
+    dayType,
     buildings: BUILDINGS.map((b) => ({ ...b })),
-    rooms: SEED_ROOMS.map((r) => ({ ...r, walkMinutes: { ...r.walkMinutes } })),
-    schedules: SEED_SCHEDULES.map((s) => ({ ...s })),
+    rooms,
+    schedules,
+    stays: {},
     thresholds,
     assumptions,
-    clock: {
-      running: false,
-      speed: 1,
-      dayType,
-      startTimeMinutes,
-      currentTimeMinutes: startTimeMinutes,
-      elapsedMinutes: 0,
-    },
-    devicesByRoom,
-    emptyMinutesByRoom,
-    readingsByRoom,
     evaluationsByRoom,
-    stayOverridesByRoom,
     energyByRoom,
   }
 }
 
 /**
- * Returns the active simulation state (initializing and saving it if needed).
+ * Loads active simulation state (initializing and saving if needed).
  */
-export function getSimulationState() {
+export function getRawSimulationState() {
   const existing = loadPersistedState()
   if (existing) return existing
   const fresh = createInitialSimulationState()
@@ -224,125 +260,260 @@ export function getSimulationState() {
 }
 
 /**
- * Resets the simulation back to clean deterministic seed data.
+ * Returns the public simulation clock summary (compatible with dataService.js).
  */
-export function resetSimulation(options = {}) {
-  const fresh = createInitialSimulationState(options)
-  saveState(fresh)
-  return fresh
-}
-
-/**
- * Starts/pauses the simulation and/or changes simulation speed (or dayType).
- * Speed must be one of SIMULATION_ALLOWED_SPEEDS.
- */
-export function setSimulation({ running, speed, dayType } = {}) {
-  let state = getSimulationState()
-
-  if (dayType !== undefined) {
-    if (!ALLOWED_DAY_TYPES.includes(dayType)) {
-      throw new Error(`Invalid dayType "${String(dayType)}". Allowed: ${ALLOWED_DAY_TYPES.join(', ')}.`)
-    }
-    if (dayType !== state.clock.dayType) {
-      state = createInitialSimulationState({ dayType, seed: state.seed })
-    }
-  }
-
-  if (speed !== undefined) {
-    if (typeof speed !== 'number' || !SIMULATION_ALLOWED_SPEEDS.includes(speed)) {
-      throw new Error(
-        `Invalid simulation speed (${String(speed)}). Allowed speeds: ${SIMULATION_ALLOWED_SPEEDS.join(', ')}.`,
-      )
-    }
-  }
-
-  if (running !== undefined && typeof running !== 'boolean') {
-    throw new Error('Simulation "running" flag must be a boolean.')
-  }
-
-  const nextState = {
-    ...state,
-    clock: {
-      ...state.clock,
-      running: running !== undefined ? running : state.clock.running,
-      speed: speed !== undefined ? speed : state.clock.speed,
-    },
-  }
-
-  saveState(nextState)
-
+export function getSimulationState(providedState = null) {
+  const state = providedState ?? getRawSimulationState()
   return {
-    running: nextState.clock.running,
-    speed: nextState.clock.speed,
-    dayType: nextState.clock.dayType,
-    currentTimeMinutes: nextState.clock.currentTimeMinutes,
-    currentTime: minutesToTimeString(nextState.clock.currentTimeMinutes),
-    elapsedMinutes: nextState.clock.elapsedMinutes,
+    clockMinutes: state.clockMinutes,
+    time: formatClock(state.clockMinutes),
+    running: state.running,
+    speed: state.speed,
+    dayType: state.dayType,
+    allowedSpeeds: [...SIMULATION_ALLOWED_SPEEDS],
+    elapsedMinutes: state.elapsedMinutes ?? 0,
     simulated: true,
   }
 }
 
 /**
- * Advances the simulation clock by one single simulated minute.
+ * Resets simulation back to clean deterministic seed data.
  */
-function stepOneMinute(state) {
-  const nextTimeMinutes = state.clock.currentTimeMinutes + 1
-  const nextElapsed = state.clock.elapsedMinutes + 1
-  const rand = createSeededRandom(state.seed + nextElapsed * 97)
+export function resetSimulation(options = {}) {
+  const fresh = createInitialSimulationState(options)
+  saveState(fresh)
+  return {
+    simulation: getSimulationState(fresh),
+    rooms: fresh.rooms.map((r) => hydrateRoom(fresh, r)),
+  }
+}
 
-  const devicesByRoom = { ...state.devicesByRoom }
-  const emptyMinutesByRoom = { ...state.emptyMinutesByRoom }
-  const readingsByRoom = { ...state.readingsByRoom }
-  const evaluationsByRoom = { ...state.evaluationsByRoom }
-  const stayOverridesByRoom = { ...state.stayOverridesByRoom }
-  const energyByRoom = { ...state.energyByRoom }
+/**
+ * Updates running state, speed, or dayType. Speed must be in SIMULATION_ALLOWED_SPEEDS.
+ */
+export function setSimulation({ running, speed, dayType } = {}) {
+  let state = getRawSimulationState()
 
-  for (const room of state.rooms) {
-    const prevReading = state.readingsByRoom[room.id]
-    const activeStay = getActiveStay(stayOverridesByRoom, room.id, nextTimeMinutes)
+  if (running !== undefined && typeof running !== 'boolean') {
+    throw new Error('Simulation running flag must be true or false.')
+  }
 
-    // Clean up expired stays
-    if (stayOverridesByRoom[room.id] && !activeStay) {
-      delete stayOverridesByRoom[room.id]
+  if (speed !== undefined) {
+    if (typeof speed !== 'number' || !SIMULATION_ALLOWED_SPEEDS.includes(speed)) {
+      throw new Error(
+        `Invalid simulation speed. Allowed values: ${SIMULATION_ALLOWED_SPEEDS.join(', ')}.`,
+      )
+    }
+  }
+
+  if (dayType !== undefined) {
+    if (!ALLOWED_DAY_TYPES.includes(dayType)) {
+      throw new Error(`Invalid day type. Allowed values: ${ALLOWED_DAY_TYPES.join(', ')}.`)
+    }
+    if (dayType !== state.dayType) {
+      state = createInitialSimulationState({ dayType, seed: state.seed })
+    }
+  }
+
+  if (running !== undefined) state.running = running
+  if (speed !== undefined) state.speed = speed
+
+  saveState(state)
+  return getSimulationState(state)
+}
+
+/**
+ * Pure helper that advances all rooms in a state object forward by `minutes`
+ * one simulated minute at a time so staged control and projector cooldown steps
+ * are never skipped. Suitable for direct use inside dataService.js.
+ */
+export function stepRoomsForward(state, minutes) {
+  if (typeof minutes !== 'number' || !Number.isFinite(minutes) || minutes <= 0) {
+    throw new Error('Minutes to advance must be a positive number (clock cannot go backwards).')
+  }
+  if (minutes > 720) {
+    throw new Error('Cannot advance more than 720 simulated minutes (12 hours) in a single step.')
+  }
+
+  const next = clone(state)
+  const steps = Math.max(1, Math.round(minutes))
+  const thresholds = next.thresholds ?? {
+    warnMinutes: CONTROL_THRESHOLDS.warnMinutes,
+    reduceMinutes: CONTROL_THRESHOLDS.reduceMinutes,
+    offMinutes: CONTROL_THRESHOLDS.offMinutes,
+  }
+  const assumptions = next.assumptions ?? DEFAULT_ASSUMPTIONS
+  next.evaluationsByRoom = next.evaluationsByRoom ?? {}
+  next.energyByRoom = next.energyByRoom ?? {}
+  next.stays = next.stays ?? {}
+
+  for (let step = 0; step < steps; step += 1) {
+    next.clockMinutes += 1
+    next.elapsedMinutes = (next.elapsedMinutes ?? 0) + 1
+    const rand = createSeededRandom((next.seed ?? DEFAULT_SEED) + next.elapsedMinutes * 97)
+
+    // Expire finished Stay overrides
+    for (const roomId of Object.keys(next.stays)) {
+      const activeStay = getActiveStay(next.stays, roomId, next.clockMinutes)
+      if (!activeStay) {
+        delete next.stays[roomId]
+      }
     }
 
-    const doorCount = prevReading.doorCount
-    const wifiDevices = prevReading.wifiDevices
+    for (const room of next.rooms) {
+      const activeStay = getActiveStay(next.stays, room.id, next.clockMinutes)
+      const scheduleNow = getActiveScheduleEntry(
+        next.schedules,
+        room.id,
+        next.dayType ?? 'exam-week',
+        next.clockMinutes,
+      )
+      const blockedByClass = scheduleNow?.kind === 'class'
 
-    // Track continuous empty duration (reset when occupied, in class, or Stay active)
-    const activeSchedule = getActiveScheduleEntry(
-      state.schedules,
-      room.id,
-      state.clock.dayType,
-      nextTimeMinutes,
-    )
-    const blockedBySchedule = activeSchedule && activeSchedule.kind === 'class'
+      if (room.doorCount === 0 && !activeStay && !blockedByClass) {
+        room.emptyMinutes = (room.emptyMinutes ?? 0) + 1
+      } else {
+        room.emptyMinutes = 0
+      }
 
-    let nextEmptyMinutes = state.emptyMinutesByRoom[room.id] ?? 0
-    if (doorCount > 0 || blockedBySchedule || activeStay) {
-      nextEmptyMinutes = 0
-    } else {
-      nextEmptyMinutes += 1
+      const occupancy = estimateOccupancy(room, assumptions)
+      const evaluation = evaluateRoomControl({
+        room,
+        devices: room.devices,
+        occupancy,
+        scheduleEntries: next.schedules,
+        activeStay,
+        emptyMinutes: room.emptyMinutes,
+        currentTimeMinutes: next.clockMinutes,
+        dayType: next.dayType ?? 'exam-week',
+        thresholds,
+        projectorCooldownMinutes: PROJECTOR_COOLDOWN_MINUTES,
+      })
+
+      // Apply tiny deterministic sensor jitter (±0.02 kW) only on active non-off devices
+      room.stage = evaluation.stage
+      room.devices = evaluation.devices.map((device) => {
+        if (device.fault || device.state === 'off' || device.state === 'cooling') {
+          return device
+        }
+        const jitter = (rand() - 0.5) * 0.04
+        const adjusted = Math.max(device.standbyKw, Math.min(device.ratedKw, device.currentKw + jitter))
+        return { ...device, currentKw: Number(adjusted.toFixed(2)) }
+      })
+
+      next.evaluationsByRoom[room.id] = {
+        stage: evaluation.stage,
+        minutesToNextStage: evaluation.minutesToNextStage,
+        actions: evaluation.actions,
+        blockedBy: evaluation.blockedBy,
+        failSafeTriggered: evaluation.failSafeTriggered,
+        reason: evaluation.reason,
+      }
+
+      // Accumulate 1-minute energy (kWh)
+      const withKw = sumCurrentKw(room.devices)
+      const isOpenOrActive = Boolean(scheduleNow) || room.doorCount > 0 || withKw > 0
+      const withoutKw = isOpenOrActive ? sumRatedKw(room.devices) : 0
+      const prevEnergy = next.energyByRoom[room.id] ?? { withSystemKwh: 0, withoutSystemKwh: 0 }
+      next.energyByRoom[room.id] = {
+        withSystemKwh: Number((prevEnergy.withSystemKwh + withKw / 60).toFixed(4)),
+        withoutSystemKwh: Number((prevEnergy.withoutSystemKwh + withoutKw / 60).toFixed(4)),
+      }
     }
-    emptyMinutesByRoom[room.id] = nextEmptyMinutes
+  }
 
-    const occupancy = estimateOccupancy({ doorCount, wifiDevices }, state.assumptions)
+  return next
+}
 
-    const evaluation = evaluateRoomControl({
-      room,
-      devices: state.devicesByRoom[room.id],
-      occupancy,
-      scheduleEntries: state.schedules,
-      activeStay,
-      emptyMinutes: nextEmptyMinutes,
-      currentTimeMinutes: nextTimeMinutes,
-      dayType: state.clock.dayType,
-      thresholds: state.thresholds,
-      projectorCooldownMinutes: PROJECTOR_COOLDOWN_MINUTES,
-    })
+/**
+ * Advances the persisted simulation forward by `minutes` (> 0).
+ * Clock is strictly monotonic and never goes backwards.
+ */
+export function advanceSimulation(minutes) {
+  const current = getRawSimulationState()
+  const updated = stepRoomsForward(current, minutes)
+  saveState(updated)
+  return {
+    simulation: getSimulationState(updated),
+    rooms: updated.rooms.map((r) => hydrateRoom(updated, r)),
+  }
+}
 
-    devicesByRoom[room.id] = evaluation.devices
-    evaluationsByRoom[room.id] = {
+/**
+ * Returns all rooms hydrated with latest occupancy, devices, stage, power, schedule, and Stay.
+ */
+export function getRooms(providedState = null) {
+  try {
+    const state = providedState ?? getRawSimulationState()
+    return state.rooms.map((room) => hydrateRoom(state, room))
+  } catch {
+    return []
+  }
+}
+
+export const getRoomsWithState = getRooms
+
+/**
+ * Returns one hydrated room by ID, or throws if unknown.
+ */
+export function getRoomById(roomId) {
+  const state = getRawSimulationState()
+  const room = state.rooms.find((r) => r.id === roomId)
+  if (!room) {
+    throw new Error(`Unknown room: ${roomId}`)
+  }
+  return hydrateRoom(state, room)
+}
+
+/**
+ * Returns latest Reading objects across all rooms.
+ */
+export function getLatestReadings(providedState = null) {
+  const rooms = getRooms(providedState)
+  return rooms.map((room) => ({ ...room.reading }))
+}
+
+/**
+ * Returns occupancy estimate for a room. Throws on unknown roomId.
+ */
+export function getOccupancyEstimate(roomId) {
+  const state = getRawSimulationState()
+  return getOccupancyEstimateFromState(state, roomId)
+}
+
+/**
+ * Evaluates staged control for a single room (fail-safe protected).
+ * Pass { forceError: true } to verify fail-safe keeps devices ON.
+ */
+export function evaluateRoom(roomId, { forceError = false } = {}) {
+  const state = getRawSimulationState()
+  const room = state.rooms.find((r) => r.id === roomId)
+  if (!room) {
+    throw new Error(`Unknown room: ${roomId}`)
+  }
+
+  const occupancy = estimateOccupancy(room, state.assumptions)
+  const activeStay = getActiveStay(state.stays, roomId, state.clockMinutes)
+
+  const evaluation = evaluateRoomControl({
+    room,
+    devices: room.devices,
+    occupancy,
+    scheduleEntries: state.schedules,
+    activeStay,
+    emptyMinutes: room.emptyMinutes,
+    currentTimeMinutes: state.clockMinutes,
+    dayType: state.dayType,
+    thresholds: state.thresholds,
+    projectorCooldownMinutes: PROJECTOR_COOLDOWN_MINUTES,
+    forceError,
+  })
+
+  if (!forceError) {
+    room.stage = evaluation.stage
+    room.devices = evaluation.devices
+    state.evaluationsByRoom = state.evaluationsByRoom ?? {}
+    state.evaluationsByRoom[roomId] = {
       stage: evaluation.stage,
       minutesToNextStage: evaluation.minutesToNextStage,
       actions: evaluation.actions,
@@ -350,215 +521,7 @@ function stepOneMinute(state) {
       failSafeTriggered: evaluation.failSafeTriggered,
       reason: evaluation.reason,
     }
-
-    // Small deterministic measurement noise (±0.03 kW) when devices are drawing power
-    const noiseKw = Number(((rand() - 0.5) * 0.06).toFixed(3))
-    const reading = buildReading(
-      room.id,
-      nextTimeMinutes,
-      doorCount,
-      wifiDevices,
-      evaluation.devices,
-      state.assumptions,
-      noiseKw,
-    )
-    readingsByRoom[room.id] = reading
-
-    // Accumulate 1-minute energy (kW * 1/60 hr = kWh)
-    const withStepKwh = reading.totalKw / 60
-    const isOpenOrActive = Boolean(activeSchedule) || doorCount > 0 || reading.totalKw > 0
-    const withoutPowerKw = isOpenOrActive ? sumRatedPower(evaluation.devices) : 0
-    const withoutStepKwh = withoutPowerKw / 60
-
-    const prevEnergy = state.energyByRoom[room.id] ?? { withSystemKwh: 0, withoutSystemKwh: 0 }
-    energyByRoom[room.id] = {
-      withSystemKwh: Number((prevEnergy.withSystemKwh + withStepKwh).toFixed(4)),
-      withoutSystemKwh: Number((prevEnergy.withoutSystemKwh + withoutStepKwh).toFixed(4)),
-    }
-  }
-
-  return {
-    ...state,
-    clock: {
-      ...state.clock,
-      currentTimeMinutes: nextTimeMinutes,
-      elapsedMinutes: nextElapsed,
-    },
-    devicesByRoom,
-    emptyMinutesByRoom,
-    readingsByRoom,
-    evaluationsByRoom,
-    stayOverridesByRoom,
-    energyByRoom,
-  }
-}
-
-/**
- * Advances the simulation forward by `minutes` (must be > 0).
- * The clock is strictly monotonic and can never go backwards.
- */
-export function advanceSimulation(minutes) {
-  if (typeof minutes !== 'number' || !Number.isFinite(minutes) || minutes <= 0) {
-    throw new Error('Simulation advance minutes must be a positive number; the clock cannot go backwards.')
-  }
-  if (minutes > 720) {
-    throw new Error('Cannot advance more than 720 simulated minutes (12 hours) in a single step.')
-  }
-
-  const steps = Math.max(1, Math.round(minutes))
-  let state = getSimulationState()
-  for (let i = 0; i < steps; i += 1) {
-    state = stepOneMinute(state)
-  }
-
-  saveState(state)
-
-  return {
-    running: state.clock.running,
-    speed: state.clock.speed,
-    dayType: state.clock.dayType,
-    currentTimeMinutes: state.clock.currentTimeMinutes,
-    currentTime: minutesToTimeString(state.clock.currentTimeMinutes),
-    elapsedMinutes: state.clock.elapsedMinutes,
-    rooms: getRoomsWithState(state),
-    simulated: true,
-  }
-}
-
-/**
- * Returns every room enriched with latest occupancy, devices, stage, power, schedule, and Stay.
- */
-export function getRoomsWithState(providedState = null) {
-  const state = providedState ?? getSimulationState()
-  const { currentTimeMinutes, dayType } = state.clock
-
-  return state.rooms.map((room) => {
-    const reading = state.readingsByRoom[room.id]
-    const devices = state.devicesByRoom[room.id] ?? []
-    const evaluation = state.evaluationsByRoom[room.id] ?? {
-      stage: 'normal',
-      minutesToNextStage: null,
-      actions: [],
-      blockedBy: null,
-      failSafeTriggered: false,
-      reason: '',
-    }
-    const occupancy = estimateOccupancy(reading, state.assumptions)
-    const activeSchedule = getActiveScheduleEntry(
-      state.schedules,
-      room.id,
-      dayType,
-      currentTimeMinutes,
-    )
-    const activeStay = getActiveStay(state.stayOverridesByRoom, room.id, currentTimeMinutes)
-    const energy = state.energyByRoom[room.id] ?? { withSystemKwh: 0, withoutSystemKwh: 0 }
-    const freeSeats = Math.max(0, room.capacity - occupancy.people)
-    const isOpenForStudy =
-      Boolean(activeSchedule && activeSchedule.kind === 'open-study') &&
-      (!activeSchedule || activeSchedule.kind !== 'class')
-
-    return {
-      ...room,
-      buildingName: getBuildingName(room.building),
-      devices,
-      reading,
-      occupancy,
-      stage: evaluation.stage,
-      minutesToNextStage: evaluation.minutesToNextStage,
-      actions: evaluation.actions,
-      blockedBy: evaluation.blockedBy,
-      failSafeTriggered: evaluation.failSafeTriggered,
-      controlReason: evaluation.reason,
-      emptyMinutes: state.emptyMinutesByRoom[room.id] ?? 0,
-      activeSchedule,
-      activeStay,
-      isOpenForStudy,
-      freeSeats,
-      totalKw: reading.totalKw,
-      dailyKwhUsed: energy.withSystemKwh,
-      dailyKwhWithout: energy.withoutSystemKwh,
-      dailyKwhSaved: Number(Math.max(0, energy.withoutSystemKwh - energy.withSystemKwh).toFixed(4)),
-      simulated: true,
-    }
-  })
-}
-
-/**
- * Returns the latest Reading objects across all rooms (for anomaly scoring).
- */
-export function getLatestReadings(providedState = null) {
-  const state = providedState ?? getSimulationState()
-  return state.rooms.map((room) => ({ ...state.readingsByRoom[room.id] }))
-}
-
-/**
- * Service wrapper for occupancy estimate of one room.
- */
-export function getOccupancyEstimate(roomId) {
-  const state = getSimulationState()
-  return getOccupancyEstimateFromState(state, roomId)
-}
-
-/**
- * Evaluates a single room's staged control right now (with fail-safe protection).
- * Pass { forceError: true } to verify fail-safe behavior.
- */
-export function evaluateRoom(roomId, { forceError = false } = {}) {
-  const state = getSimulationState()
-  const room = state.rooms.find((r) => r.id === roomId)
-  if (!room) {
-    throw new Error(`Unknown room id: "${roomId}".`)
-  }
-
-  const devices = state.devicesByRoom[roomId] ?? []
-  const reading = state.readingsByRoom[roomId]
-  const occupancy = estimateOccupancy(reading, state.assumptions)
-  const activeStay = getActiveStay(state.stayOverridesByRoom, roomId, state.clock.currentTimeMinutes)
-  const emptyMinutes = state.emptyMinutesByRoom[roomId] ?? 0
-
-  const evaluation = evaluateRoomControl({
-    room,
-    devices,
-    occupancy,
-    scheduleEntries: state.schedules,
-    activeStay,
-    emptyMinutes,
-    currentTimeMinutes: state.clock.currentTimeMinutes,
-    dayType: state.clock.dayType,
-    thresholds: state.thresholds,
-    projectorCooldownMinutes: PROJECTOR_COOLDOWN_MINUTES,
-    forceError,
-  })
-
-  if (!forceError) {
-    const nextState = {
-      ...state,
-      devicesByRoom: { ...state.devicesByRoom, [roomId]: evaluation.devices },
-      evaluationsByRoom: {
-        ...state.evaluationsByRoom,
-        [roomId]: {
-          stage: evaluation.stage,
-          minutesToNextStage: evaluation.minutesToNextStage,
-          actions: evaluation.actions,
-          blockedBy: evaluation.blockedBy,
-          failSafeTriggered: evaluation.failSafeTriggered,
-          reason: evaluation.reason,
-        },
-      },
-      readingsByRoom: {
-        ...state.readingsByRoom,
-        [roomId]: buildReading(
-          roomId,
-          state.clock.currentTimeMinutes,
-          reading.doorCount,
-          reading.wifiDevices,
-          evaluation.devices,
-          state.assumptions,
-          0,
-        ),
-      },
-    }
-    saveState(nextState)
+    saveState(state)
   }
 
   return {
@@ -575,128 +538,92 @@ export function evaluateRoom(roomId, { forceError = false } = {}) {
 /**
  * Applies a human "Stay" override (15, 30, 60, or 120 minutes) to a room.
  * Immediately pauses staged control and restores devices to normal ON state.
+ * Returns the updated hydrated room (matching dataService.js).
  */
-export function requestStay({ roomId, minutes, role = 'student' }) {
-  const state = getSimulationState()
+export function requestStay({ roomId, minutes, role = 'student' } = {}) {
+  const state = getRawSimulationState()
   const stay = createStayOverride(
     {
       roomId,
       minutes,
-      startedAtMinutes: state.clock.currentTimeMinutes,
+      startedAtMinutes: state.clockMinutes,
       role,
     },
     ROOM_IDS,
   )
 
-  const stayOverridesByRoom = {
-    ...state.stayOverridesByRoom,
-    [roomId]: stay,
-  }
-  const emptyMinutesByRoom = {
-    ...state.emptyMinutesByRoom,
-    [roomId]: 0,
-  }
+  state.stays = state.stays ?? {}
+  state.stays[roomId] = stay
 
   const room = state.rooms.find((r) => r.id === roomId)
-  const reading = state.readingsByRoom[roomId]
-  const occupancy = estimateOccupancy(reading, state.assumptions)
-  const activeStay = getActiveStay(stayOverridesByRoom, roomId, state.clock.currentTimeMinutes)
+  room.emptyMinutes = 0
 
+  const occupancy = estimateOccupancy(room, state.assumptions)
+  const activeStay = getActiveStay(state.stays, roomId, state.clockMinutes)
   const evaluation = evaluateRoomControl({
     room,
-    devices: state.devicesByRoom[roomId],
+    devices: room.devices,
     occupancy,
     scheduleEntries: state.schedules,
     activeStay,
     emptyMinutes: 0,
-    currentTimeMinutes: state.clock.currentTimeMinutes,
-    dayType: state.clock.dayType,
+    currentTimeMinutes: state.clockMinutes,
+    dayType: state.dayType,
     thresholds: state.thresholds,
     projectorCooldownMinutes: PROJECTOR_COOLDOWN_MINUTES,
   })
 
-  const updatedReading = buildReading(
-    roomId,
-    state.clock.currentTimeMinutes,
-    reading.doorCount,
-    reading.wifiDevices,
-    evaluation.devices,
-    state.assumptions,
-    0,
-  )
-
-  const nextState = {
-    ...state,
-    stayOverridesByRoom,
-    emptyMinutesByRoom,
-    devicesByRoom: { ...state.devicesByRoom, [roomId]: evaluation.devices },
-    evaluationsByRoom: {
-      ...state.evaluationsByRoom,
-      [roomId]: {
-        stage: evaluation.stage,
-        minutesToNextStage: evaluation.minutesToNextStage,
-        actions: evaluation.actions,
-        blockedBy: evaluation.blockedBy,
-        failSafeTriggered: evaluation.failSafeTriggered,
-        reason: evaluation.reason,
-      },
-    },
-    readingsByRoom: { ...state.readingsByRoom, [roomId]: updatedReading },
+  room.stage = evaluation.stage
+  room.devices = evaluation.devices
+  state.evaluationsByRoom = state.evaluationsByRoom ?? {}
+  state.evaluationsByRoom[roomId] = {
+    stage: evaluation.stage,
+    minutesToNextStage: evaluation.minutesToNextStage,
+    actions: evaluation.actions,
+    blockedBy: evaluation.blockedBy,
+    failSafeTriggered: evaluation.failSafeTriggered,
+    reason: evaluation.reason,
   }
 
-  saveState(nextState)
-
-  return {
-    stay: activeStay,
-    room: getRoomsWithState(nextState).find((r) => r.id === roomId),
-    message: `Stay active for ${stay.minutes} minutes in ${room.name}. Staged control is paused.`,
-  }
+  saveState(state)
+  return hydrateRoom(state, room)
 }
 
 /**
  * Staff-only update of staged control thresholds (for [If time] settings panel).
  */
-export function updateControlThresholds({ warnMinutes, reduceMinutes, offMinutes, role }) {
+export function updateControlThresholds({ warnMinutes, reduceMinutes, offMinutes, role } = {}) {
   if (role !== 'staff') {
     throw new Error('Only staff can update staged control thresholds.')
   }
 
   const validated = validateThresholds({ warnMinutes, reduceMinutes, offMinutes })
-  const state = getSimulationState()
-  const nextState = {
-    ...state,
-    thresholds: validated,
-    assumptions: {
-      ...state.assumptions,
-      ...validated,
-    },
+  const state = getRawSimulationState()
+  state.thresholds = validated
+  state.assumptions = {
+    ...state.assumptions,
+    ...validated,
   }
 
-  // Re-evaluate rooms under new thresholds
-  const devicesByRoom = { ...nextState.devicesByRoom }
-  const evaluationsByRoom = { ...nextState.evaluationsByRoom }
-  for (const room of nextState.rooms) {
-    const reading = nextState.readingsByRoom[room.id]
-    const occupancy = estimateOccupancy(reading, nextState.assumptions)
-    const activeStay = getActiveStay(
-      nextState.stayOverridesByRoom,
-      room.id,
-      nextState.clock.currentTimeMinutes,
-    )
+  for (const room of state.rooms) {
+    const occupancy = estimateOccupancy(room, state.assumptions)
+    const activeStay = getActiveStay(state.stays, room.id, state.clockMinutes)
     const evaluation = evaluateRoomControl({
       room,
-      devices: devicesByRoom[room.id],
+      devices: room.devices,
       occupancy,
-      scheduleEntries: nextState.schedules,
+      scheduleEntries: state.schedules,
       activeStay,
-      emptyMinutes: nextState.emptyMinutesByRoom[room.id] ?? 0,
-      currentTimeMinutes: nextState.clock.currentTimeMinutes,
-      dayType: nextState.clock.dayType,
+      emptyMinutes: room.emptyMinutes,
+      currentTimeMinutes: state.clockMinutes,
+      dayType: state.dayType,
       thresholds: validated,
       projectorCooldownMinutes: PROJECTOR_COOLDOWN_MINUTES,
     })
-    devicesByRoom[room.id] = evaluation.devices
-    evaluationsByRoom[room.id] = {
+    room.stage = evaluation.stage
+    room.devices = evaluation.devices
+    state.evaluationsByRoom = state.evaluationsByRoom ?? {}
+    state.evaluationsByRoom[room.id] = {
       stage: evaluation.stage,
       minutesToNextStage: evaluation.minutesToNextStage,
       actions: evaluation.actions,
@@ -706,43 +633,30 @@ export function updateControlThresholds({ warnMinutes, reduceMinutes, offMinutes
     }
   }
 
-  const finalState = {
-    ...nextState,
-    devicesByRoom,
-    evaluationsByRoom,
-  }
-  saveState(finalState)
-  return finalState.thresholds
-}
-
-/**
- * Returns the active labeled assumptions object.
- */
-export function getAssumptions() {
-  const state = getSimulationState()
-  return { ...state.assumptions }
+  saveState(state)
+  return state.thresholds
 }
 
 /**
  * Returns cumulative simulated energy usage (with vs without staged control).
  */
 export function getEnergySummary() {
-  const state = getSimulationState()
+  const state = getRawSimulationState()
   let withSystemKwh = 0
   let withoutSystemKwh = 0
 
   for (const room of state.rooms) {
-    const entry = state.energyByRoom[room.id] ?? { withSystemKwh: 0, withoutSystemKwh: 0 }
+    const entry = state.energyByRoom?.[room.id] ?? { withSystemKwh: 0, withoutSystemKwh: 0 }
     withSystemKwh += entry.withSystemKwh
     withoutSystemKwh += entry.withoutSystemKwh
   }
 
   return {
-    elapsedMinutes: state.clock.elapsedMinutes,
+    elapsedMinutes: state.elapsedMinutes ?? 0,
     withSystemKwh: Number(withSystemKwh.toFixed(3)),
     withoutSystemKwh: Number(withoutSystemKwh.toFixed(3)),
     savedKwh: Number(Math.max(0, withoutSystemKwh - withSystemKwh).toFixed(3)),
-    byRoom: { ...state.energyByRoom },
+    byRoom: clone(state.energyByRoom ?? {}),
     simulated: true,
     isEstimate: true,
   }
