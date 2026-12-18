@@ -48,12 +48,15 @@ export function extractRoomFeatures(room) {
   const hasActiveStay = Boolean(room.activeStay)
   const hasScheduledClass = room.scheduleNow?.kind === 'class'
 
-  // Rooms in the normal staged-control grace period (or covered by class/Stay) are not treated as stuck-on
+  const hasCoolingDevice = devices.some((d) => d.state === 'cooling')
+
+  // Rooms in the normal staged-control grace/cooldown window (or covered by class/Stay) are not treated as stuck-on
   const pastShutoffWindow =
     doorCount === 0 &&
-    emptyMinutes > ASSUMPTIONS.offMinutes &&
+    emptyMinutes > ASSUMPTIONS.offMinutes + 2 &&
     !hasActiveStay &&
-    !hasScheduledClass
+    !hasScheduledClass &&
+    !hasCoolingDevice
 
   const standbyAllowance = devices.reduce((sum, d) => sum + (Number(d.standbyKw) || 0), 0) + 0.08
   const unexpectedEmptyKw = pastShutoffWindow ? Math.max(0, totalKw - standbyAllowance) : 0
@@ -62,15 +65,18 @@ export function extractRoomFeatures(room) {
   const wifiEstimatedPeople = wifiDevices / ASSUMPTIONS.wifiDevicesPerPerson
   const occupancyDisagreement = Math.abs(doorCount - wifiEstimatedPeople)
 
-  // Expected normal ceiling for total power ratio based on room state
+  // Expected normal ceiling for total power ratio based on room stage:
+  // warning (warn..reduce) keeps devices ON; reduced (reduce..off) lowers them; cooling is brief cooldown
   const expectedCeiling =
     doorCount > 0 || hasScheduledClass || hasActiveStay
-      ? 0.9
-      : emptyMinutes <= ASSUMPTIONS.warnMinutes
-        ? 0.8
-        : emptyMinutes <= ASSUMPTIONS.offMinutes
-          ? 0.5
-          : 0.08
+      ? 0.95
+      : emptyMinutes < ASSUMPTIONS.reduceMinutes
+        ? 0.9
+        : emptyMinutes < ASSUMPTIONS.offMinutes
+          ? 0.6
+          : hasCoolingDevice || emptyMinutes <= ASSUMPTIONS.offMinutes + 2
+            ? 0.25
+            : 0.08
 
   const totalKwRatio = totalKw / ratedKw
   const excessKwRatio = Math.max(0, totalKwRatio - expectedCeiling)
