@@ -30,6 +30,10 @@ import {
   validateThresholds,
 } from './control/index.js'
 import {
+  groundQuestion,
+  phraseAssistantAnswer,
+} from './explain/assistantService.js'
+import {
   buildTemplateExplanation,
   generateAnomalyExplanation,
 } from './explain/explainService.js'
@@ -210,11 +214,14 @@ function readStorage() {
   return memoryState ? clone(memoryState) : null
 }
 
-function writeStorage(state) {
+function writeStorage(state, { notify = true } = {}) {
   memoryState = clone(state)
   try {
     if (typeof window !== 'undefined' && window.localStorage) {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
+    }
+    if (notify && typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+      window.dispatchEvent(new CustomEvent('ceg:state-change'))
     }
   } catch {
     // Ignore quota/storage errors in restricted environments
@@ -222,56 +229,148 @@ function writeStorage(state) {
 }
 
 // ============================================================================
-// Deterministic occupancy transitions (applied only to healthy, non-fault rooms
-// so rooms realistically fill and empty over time without breaking the 3 planted
-// anomalies or causing false Wi-Fi mismatch alerts).
+// Realistic 24-hour deterministic occupancy schedule synced to minuteOfDay (0..1439).
+// Applied only to healthy, non-fault rooms so the 3 planted anomalies stay intact.
+// Keeps initial 20:00 snapshot unchanged, shows lively movement during active hours,
+// and winds down realistically to 0 (or 1-2 night owls in exam week) overnight.
 // ============================================================================
 
-const OCCUPANCY_EVENTS_EXAM_WEEK = [
-  // Starts at 20:00 (1200): r-n101=0, r-n204=5, r-c102=10, r-c305=12 (full), r-e202=0
+const OCCUPANCY_TIMELINE_EXAM_WEEK = [
+  // Overnight quiet (00:00 - 07:00): classrooms closed, study rooms wind down to 0
+  { at: 0, roomId: 'r-n101', doorCount: 0 },
+  { at: 0, roomId: 'r-n204', doorCount: 0 },
+  { at: 0, roomId: 'r-e202', doorCount: 0 },
+  { at: 0, roomId: 'r-c305', doorCount: 1 },
+  { at: 0, roomId: 'r-c102', doorCount: 2 },
+  { at: 45, roomId: 'r-c305', doorCount: 0 }, // 00:45 Olive 305 empties
+  { at: 120, roomId: 'r-c102', doorCount: 1 }, // 02:00 1 last night owl
+  { at: 165, roomId: 'r-c102', doorCount: 0 }, // 02:45 campus empty through 03:00-06:30
+
+  // Morning ramp-up (07:00 - 12:00)
+  { at: 420, roomId: 'r-c102', doorCount: 2 }, // 07:00 early birds
+  { at: 460, roomId: 'r-c305', doorCount: 2 },
+  { at: 495, roomId: 'r-n204', doorCount: 4 },
+  { at: 510, roomId: 'r-c102', doorCount: 6 },
+  { at: 540, roomId: 'r-n101', doorCount: 18 }, // 09:00 morning lecture/session
+  { at: 540, roomId: 'r-e202', doorCount: 5 },
+  { at: 570, roomId: 'r-c305', doorCount: 8 },
+  { at: 600, roomId: 'r-n204', doorCount: 10 },
+  { at: 630, roomId: 'r-c102', doorCount: 12 },
+  { at: 660, roomId: 'r-e202', doorCount: 9 },
+  { at: 700, roomId: 'r-n101', doorCount: 0 }, // 11:40 classroom empties for lunch break
+
+  // Afternoon (12:00 - 18:00)
+  { at: 750, roomId: 'r-c102', doorCount: 8 },
+  { at: 780, roomId: 'r-n204', doorCount: 7 },
+  { at: 810, roomId: 'r-c305', doorCount: 10 },
+  { at: 840, roomId: 'r-n101', doorCount: 22 }, // 14:00 afternoon session
+  { at: 840, roomId: 'r-e202', doorCount: 8 },
+  { at: 900, roomId: 'r-c102', doorCount: 13 },
+  { at: 960, roomId: 'r-n101', doorCount: 0 }, // 16:00 afternoon session ends
+  { at: 990, roomId: 'r-n204', doorCount: 9 },
+  { at: 1020, roomId: 'r-e202', doorCount: 4 },
+  { at: 1080, roomId: 'r-c102', doorCount: 11 }, // 18:00 evening study begins
+  { at: 1110, roomId: 'r-e202', doorCount: 0 },
+  { at: 1140, roomId: 'r-c305', doorCount: 12 },
+  { at: 1170, roomId: 'r-n204', doorCount: 5 },
+
+  // Peak exam-week evening (20:00 demo start -> 23:59)
+  // Initial 20:00 (1200): r-n101=0, r-n204=5, r-c102=10, r-c305=12, r-e202=0
+  { at: 1203, roomId: 'r-c305', doorCount: 11 }, // 20:03 early movement
+  { at: 1206, roomId: 'r-c102', doorCount: 11 },
   { at: 1210, roomId: 'r-n204', doorCount: 3 },
-  { at: 1215, roomId: 'r-e202', doorCount: 3 }, // Students arrive in Pine 202 (wakes up)
-  { at: 1220, roomId: 'r-c305', doorCount: 10 }, // 2 seats open up in Olive 305
-  { at: 1225, roomId: 'r-n204', doorCount: 0 }, // Cedar 204 empties -> warn 20:35, reduce 20:40, off 20:45
-  { at: 1230, roomId: 'r-c102', doorCount: 12 },
-  { at: 1245, roomId: 'r-e202', doorCount: 0 }, // Pine 202 empties -> warn 20:55, reduce 21:00, off 21:05
-  { at: 1250, roomId: 'r-n101', doorCount: 6 }, // Study group enters Cedar 101
-  { at: 1260, roomId: 'r-c102', doorCount: 7 },
-  { at: 1270, roomId: 'r-c305', doorCount: 6 },
-  { at: 1280, roomId: 'r-n101', doorCount: 0 }, // Study group leaves Cedar 101
-  { at: 1290, roomId: 'r-c102', doorCount: 3 },
-  { at: 1305, roomId: 'r-c305', doorCount: 2 },
-  { at: 1320, roomId: 'r-c102', doorCount: 0 }, // Olive 102 empties late evening
-  { at: 1335, roomId: 'r-c305', doorCount: 0 },
+  { at: 1215, roomId: 'r-e202', doorCount: 3 }, // 20:15 Pine 202 wakes up
+  { at: 1220, roomId: 'r-c305', doorCount: 9 },
+  { at: 1225, roomId: 'r-n204', doorCount: 0 }, // 20:25 Cedar 204 empties -> warn 20:35, reduce 20:40, off 20:45
+  { at: 1230, roomId: 'r-c102', doorCount: 13 },
+  { at: 1238, roomId: 'r-e202', doorCount: 4 },
+  { at: 1245, roomId: 'r-e202', doorCount: 0 }, // 20:45 Pine 202 empties -> powers down
+  { at: 1250, roomId: 'r-n101', doorCount: 6 }, // 20:50 study group enters Cedar 101
+  { at: 1260, roomId: 'r-c102', doorCount: 9 },
+  { at: 1270, roomId: 'r-n204', doorCount: 4 }, // 21:10 students return briefly
+  { at: 1280, roomId: 'r-c305', doorCount: 7 },
+  { at: 1285, roomId: 'r-n101', doorCount: 0 }, // 21:25 study group leaves
+  { at: 1300, roomId: 'r-c102', doorCount: 6 },
+  { at: 1320, roomId: 'r-n204', doorCount: 2 }, // 22:00 winding down
+  { at: 1335, roomId: 'r-c305', doorCount: 4 },
+  { at: 1350, roomId: 'r-n204', doorCount: 0 }, // 22:30 Cedar 204 empties for the night
+  { at: 1365, roomId: 'r-c102', doorCount: 4 },
+  { at: 1380, roomId: 'r-c305', doorCount: 2 }, // 23:00
+  { at: 1410, roomId: 'r-c102', doorCount: 2 }, // 23:30
 ]
 
-const OCCUPANCY_EVENTS_NORMAL = [
-  // Starts at 10:00 (600)
-  { at: 615, roomId: 'r-n204', doorCount: 8 },
-  { at: 625, roomId: 'r-e202', doorCount: 4 },
-  { at: 640, roomId: 'r-c102', doorCount: 14 },
-  { at: 660, roomId: 'r-c305', doorCount: 9 },
-  { at: 690, roomId: 'r-n204', doorCount: 0 },
-  { at: 720, roomId: 'r-e202', doorCount: 0 },
-  { at: 750, roomId: 'r-c102', doorCount: 6 },
+const OCCUPANCY_TIMELINE_NORMAL = [
+  // Overnight closed (00:00 - 07:30)
+  { at: 0, roomId: 'r-n101', doorCount: 0 },
+  { at: 0, roomId: 'r-n204', doorCount: 0 },
+  { at: 0, roomId: 'r-c102', doorCount: 0 },
+  { at: 0, roomId: 'r-c305', doorCount: 0 },
+  { at: 0, roomId: 'r-e202', doorCount: 0 },
+
+  // Morning & afternoon (08:00 - 18:00)
+  { at: 480, roomId: 'r-c102', doorCount: 4 },
+  { at: 500, roomId: 'r-n204', doorCount: 3 },
+  { at: 540, roomId: 'r-n101', doorCount: 20 }, // 09:00 class
+  { at: 555, roomId: 'r-c305', doorCount: 7 },
+  { at: 570, roomId: 'r-e202', doorCount: 5 },
+  { at: 605, roomId: 'r-n204', doorCount: 8 },
+  { at: 625, roomId: 'r-c102', doorCount: 12 },
+  { at: 660, roomId: 'r-c305', doorCount: 10 },
+  { at: 720, roomId: 'r-n101', doorCount: 0 }, // 12:00 class ends -> warn/reduce/off
+  { at: 735, roomId: 'r-n204', doorCount: 0 },
+  { at: 780, roomId: 'r-c102', doorCount: 6 },
+  { at: 810, roomId: 'r-n204', doorCount: 9 },
+  { at: 840, roomId: 'r-n101', doorCount: 16 },
+  { at: 900, roomId: 'r-e202', doorCount: 6 },
+  { at: 960, roomId: 'r-n101', doorCount: 0 }, // 16:00 ends
+  { at: 1020, roomId: 'r-e202', doorCount: 0 },
+  { at: 1050, roomId: 'r-n204', doorCount: 2 },
+  { at: 1080, roomId: 'r-n204', doorCount: 0 }, // 18:00 campus closes
+  { at: 1080, roomId: 'r-c102', doorCount: 2 },
+  { at: 1080, roomId: 'r-c305', doorCount: 0 },
+  { at: 1120, roomId: 'r-c102', doorCount: 0 },
 ]
+
+function setRoomOccupancy(room, count) {
+  const clamped = Math.max(0, Math.min(room.capacity, count))
+  room.doorCount = clamped
+  // Keep anonymous Wi-Fi count realistic (~1.5 devices/person, exact for 0) so no false mismatch
+  room.wifiDevices =
+    clamped === 0 ? 0 : Math.round(clamped * ASSUMPTIONS.wifiDevicesPerPerson)
+  if (clamped > 0) {
+    room.emptyMinutes = 0
+  }
+}
 
 function applyOccupancyEventForMinute(state, minuteOfDay) {
   const events =
-    state.dayType === 'normal' ? OCCUPANCY_EVENTS_NORMAL : OCCUPANCY_EVENTS_EXAM_WEEK
+    state.dayType === 'normal' ? OCCUPANCY_TIMELINE_NORMAL : OCCUPANCY_TIMELINE_EXAM_WEEK
 
+  let hitRooms = null
   for (const ev of events) {
     if (ev.at !== minuteOfDay) continue
     const room = state.rooms.find((r) => r.id === ev.roomId)
     if (!room || room.plantedFault) continue
+    setRoomOccupancy(room, ev.doorCount)
+    if (!hitRooms) hitRooms = new Set()
+    hitRooms.add(room.id)
+  }
 
-    const clamped = Math.max(0, Math.min(room.capacity, ev.doorCount))
-    room.doorCount = clamped
-    // Keep anonymous Wi-Fi count realistic (~1.5 devices/person, exact for 0) so no false mismatch
-    room.wifiDevices =
-      clamped === 0 ? 0 : Math.round(clamped * ASSUMPTIONS.wifiDevicesPerPerson)
-    if (clamped > 0) {
-      room.emptyMinutes = 0
+  // Subtle deterministic ±1 arrival/departure every 7 min during active daytime/evening hours
+  // on already-occupied healthy rooms (never wakes up empty/closed rooms overnight)
+  const isActiveHour =
+    state.dayType === 'normal'
+      ? minuteOfDay >= 480 && minuteOfDay < 1080
+      : minuteOfDay >= 450 && minuteOfDay < 1410
+
+  if (isActiveHour && minuteOfDay % 7 === 0) {
+    for (let i = 0; i < state.rooms.length; i += 1) {
+      const room = state.rooms[i]
+      if (room.plantedFault || hitRooms?.has(room.id)) continue
+      if (room.doorCount < 3 || room.doorCount >= room.capacity) continue
+      const hash = (minuteOfDay * 31 + i * 17 + (state.seed ?? 42)) % 5
+      if (hash === 0) setRoomOccupancy(room, room.doorCount + 1)
+      else if (hash === 1) setRoomOccupancy(room, room.doorCount - 1)
     }
   }
 }
@@ -309,7 +408,7 @@ function refreshAnomalies(state, hydratedRooms) {
   })
 }
 
-function buildFreshState(options = {}) {
+function buildFreshState(options = {}, { notify = false } = {}) {
   const base = createInitialSimulationState(options)
   const state = {
     ...base,
@@ -318,7 +417,7 @@ function buildFreshState(options = {}) {
   }
   const hydrated = state.rooms.map((r) => hydrateRoom(state, r))
   refreshAnomalies(state, hydrated)
-  writeStorage(state)
+  writeStorage(state, { notify })
   return state
 }
 
@@ -500,7 +599,7 @@ export function advanceSimulation(minutes) {
  * @returns {{ simulation: SimulationState, rooms: RoomState[], anomalies: Anomaly[] }}
  */
 export function resetSimulation(options = {}) {
-  const state = buildFreshState(options)
+  const state = buildFreshState(options, { notify: true })
   return {
     simulation: toSimulationSummary(state),
     rooms: state.rooms.map((r) => hydrateRoom(state, r)),
@@ -669,7 +768,7 @@ export function scoreAnomalies() {
   const state = loadState()
   const hydrated = state.rooms.map((r) => hydrateRoom(state, r))
   refreshAnomalies(state, hydrated)
-  writeStorage(state)
+  writeStorage(state, { notify: false })
   return clone(state.anomalies)
 }
 
@@ -726,7 +825,7 @@ export async function explainAnomaly(id) {
   if (latestAnomaly) {
     latestAnomaly.explanation = result.text
     latestAnomaly.explanationSource = result.source
-    writeStorage(latestState)
+    writeStorage(latestState, { notify: false })
   }
 
   return result
@@ -743,6 +842,48 @@ export async function explainAnomaly(id) {
 export function findRooms({ breakMinutes, fromBuildingId = 'b-north' } = {}) {
   const rooms = getRooms()
   return finderFindRooms({ breakMinutes, fromBuildingId }, rooms)
+}
+
+/**
+ * When no rooms fit the student's half-break walking limit, return the single closest
+ * open, comfortable room with at least one free seat (relaxing only the walk limit),
+ * or null if no open room has free seats anywhere on campus.
+ * @param {{ breakMinutes: number, fromBuildingId?: string }} [params]
+ * @returns {(FinderResult & { extraWalkMinutes: number, recommendedBreakMinutes: number, note: string }) | null}
+ * @throws {Error} If breakMinutes is not an integer in 1..60 or fromBuildingId is unknown.
+ */
+export function findNextBestRoom({ breakMinutes, fromBuildingId = 'b-north' } = {}) {
+  // Reuse finder validation for breakMinutes and fromBuildingId
+  finderFindRooms({ breakMinutes, fromBuildingId }, [])
+
+  const maxWalk = Math.floor(breakMinutes / 2)
+  const rooms = getRooms()
+  const allOpen = finderFindRooms({ breakMinutes: 60, fromBuildingId }, rooms)
+  if (allOpen.length === 0) return null
+
+  // Closest walk first, then already-occupied (share rooms), then more free seats
+  const sorted = [...allOpen].sort((a, b) => {
+    if (a.walkMinutes !== b.walkMinutes) return a.walkMinutes - b.walkMinutes
+    const aOcc = a.occupied > 0 ? 1 : 0
+    const bOcc = b.occupied > 0 ? 1 : 0
+    if (aOcc !== bOcc) return bOcc - aOcc
+    return b.freeSeats - a.freeSeats
+  })
+
+  const best = sorted[0]
+  const extraWalkMinutes = Math.max(0, best.walkMinutes - maxWalk)
+  const recommendedBreakMinutes = Math.min(60, Math.max(breakMinutes, best.walkMinutes * 2))
+
+  return {
+    ...best,
+    maxWalkMinutes: maxWalk,
+    extraWalkMinutes,
+    recommendedBreakMinutes,
+    note:
+      extraWalkMinutes > 0
+        ? `Closest open room is ${best.walkMinutes} min away (${extraWalkMinutes} min over your ${maxWalk}-min limit). You would need at least ${recommendedBreakMinutes} min of break time under the half-break rule.`
+        : `Closest open room is ${best.walkMinutes} min away.`,
+  }
 }
 
 /**
@@ -990,4 +1131,45 @@ export function clearSimulatedCrisis() {
     cleared: hadCrisis,
     anomalies: clone(state.anomalies),
   }
+}
+
+/**
+ * Ask the local AI assistant a question about rooms, study space recommendations,
+ * energy usage, rules, or (for staff only) open alerts.
+ * All facts and rankings come deterministically from the simulation engine; the local
+ * Ollama model only phrases the answer (falling back to template text if offline).
+ * @param {{ question: string, role?: 'student' | 'staff' }} [params]
+ * @returns {Promise<{ text: string, source: 'local-model' | 'template', intent: string, items: { title: string, subtitle: string, badge: string }[] }>}
+ * @throws {Error} On empty/too-long question or invalid role.
+ */
+export async function askAssistant({ question, role = 'student' } = {}) {
+  if (typeof question !== 'string') {
+    throw new Error('Please type a question.')
+  }
+  const trimmed = question.trim()
+  if (trimmed.length < 2 || trimmed.length > 200) {
+    throw new Error('Question must be between 2 and 200 characters.')
+  }
+  if (role !== 'student' && role !== 'staff') {
+    throw new Error('Role must be "student" or "staff".')
+  }
+
+  const state = loadState()
+  const rooms = state.rooms.map((r) => hydrateRoom(state, r))
+  const anomalies = clone(state.anomalies || [])
+  const clock = toSimulationSummary(state)
+  const impact = getImpact({ scenario: state.dayType, fromBuildingId: 'b-north' })
+
+  const grounded = groundQuestion({
+    question: trimmed,
+    role,
+    rooms,
+    anomalies,
+    findRoomsFn: (opts) => finderFindRooms(opts, rooms),
+    impact,
+    clock,
+    buildings: BUILDINGS,
+  })
+
+  return phraseAssistantAnswer({ question: trimmed, grounded })
 }
