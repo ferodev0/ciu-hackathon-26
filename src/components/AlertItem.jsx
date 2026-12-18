@@ -11,25 +11,40 @@ export default function AlertItem({ alert, role, onChanged }) {
 
   useEffect(() => {
     let alive = true
-    explain(alert.id).then((res) => {
-      if (!alive) return
-      if (res.ok) setExplanation(res.data)
-      else setLoadError(res.error)
-    })
+    setExplanation(null)
+    setLoadError('')
+    explain(alert.id)
+      .then((res) => {
+        if (!alive) return
+        if (res.ok) setExplanation(res.data)
+        else setLoadError(res.error)
+      })
+      .catch(() => {
+        if (alive) setLoadError('Explanation failed.')
+      })
     return () => {
       alive = false
     }
   }, [alert.id])
 
   const onAck = async () => {
-    const res = await ack(alert.id, role)
-    if (res.ok) {
-      setMsg('')
-      onChanged()
-    } else {
-      setMsg(res.error)
+    try {
+      const res = await ack(alert.id, role)
+      if (res.ok) {
+        setMsg('')
+        onChanged()
+      } else {
+        setMsg(res.error)
+      }
+    } catch {
+      setMsg('Could not acknowledge this alert.')
     }
   }
+
+  const notifiedText =
+    typeof alert.notified === 'string' ? alert.notified : alert.notified ? 'Facilities notified (simulated)' : 'Not notified'
+  const scoreText = typeof alert.score === 'number' ? alert.score.toFixed(2) : 'n/a'
+  const factors = Array.isArray(alert.topFeatures) ? alert.topFeatures.join(', ') : 'n/a'
 
   const open = alert.status === 'open'
 
@@ -47,7 +62,7 @@ export default function AlertItem({ alert, role, onChanged }) {
       </div>
 
       <p className="mt-1 text-xs text-slate-500">
-        Anomaly score {alert.score.toFixed(2)} (higher is more unusual) · main factors: {alert.topFeatures.join(', ')}
+        Anomaly score {scoreText} (higher is more unusual) · main factors: {factors}
       </p>
 
       <div className="mt-3 rounded-lg bg-slate-50 p-3">
@@ -64,7 +79,7 @@ export default function AlertItem({ alert, role, onChanged }) {
       </div>
 
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-        <p className="text-xs font-medium text-slate-600">{alert.notified || 'Not notified'}</p>
+        <p className="text-xs font-medium text-slate-600">{notifiedText}</p>
         {open && (
           <button
             type="button"
