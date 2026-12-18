@@ -27,6 +27,127 @@ import {
 } from './explain/explainService.js'
 import { calculateImpact } from './impact/impactService.js'
 
+/**
+ * @typedef {Object} Building
+ * @property {string} id - Building ID (e.g. "b-north", "b-central", "b-east")
+ * @property {string} name - Display name (e.g. "North Hall")
+ *
+ * @typedef {Object} Device
+ * @property {string} id - Device ID (e.g. "d-n101-l")
+ * @property {string} roomId - Parent room ID
+ * @property {'light' | 'ac' | 'projector'} type - Device category
+ * @property {number} ratedKw - Maximum rated power in kW
+ * @property {number} standbyKw - Standby power draw in kW
+ * @property {'on' | 'reduced' | 'off'} state - Current simulated switch/socket state
+ * @property {number} currentKw - Current simulated power draw in kW
+ * @property {boolean} [shutdownSent] - Projectors only: true after shutdown command was sent
+ *
+ * @typedef {Object} Reading
+ * @property {string} roomId - Room ID
+ * @property {string} time - Formatted 24h clock time (e.g. "20:00")
+ * @property {number} doorCount - Net people count from door counter (primary occupancy source)
+ * @property {number} wifiDevices - Anonymous Wi-Fi device count in the room
+ * @property {number} totalKw - Sum of currentKw across all devices in the room
+ *
+ * @typedef {Object} OccupancyEstimate
+ * @property {number} people - Estimated people from door counter
+ * @property {string} source - Human-readable source label (e.g. "door counter (Wi-Fi cross-checked)")
+ * @property {number} wifiDevices - Anonymous Wi-Fi device count
+ * @property {number} wifiEstimatedPeople - wifiDevices / 1.5 rounded to 1 decimal
+ * @property {boolean} mismatch - True if |people - wifiEstimatedPeople| > 2
+ *
+ * @typedef {Object} ScheduleEntry
+ * @property {string} roomId - Room ID
+ * @property {'normal' | 'exam-week'} dayType - Schedule type
+ * @property {number} start - Start time in minutes from midnight (0..1440)
+ * @property {number} end - End time in minutes from midnight (0..1440)
+ * @property {'class' | 'open study'} kind - Entry type ("class" blocks staged control)
+ *
+ * @typedef {Object} StayOverride
+ * @property {string} roomId - Room ID
+ * @property {number} startedAt - Simulation clockMinutes when Stay started
+ * @property {15 | 30 | 60 | 120} minutes - Total granted Stay duration in minutes
+ * @property {'student' | 'staff'} requestedByRole - Role that requested the Stay
+ * @property {number} remainingMinutes - Minutes left before Stay expires
+ *
+ * @typedef {Object} RoomState
+ * @property {string} id - Room ID (e.g. "r-n101")
+ * @property {string} name - Fictional room name (e.g. "Cedar 101")
+ * @property {string} building - Building ID (e.g. "b-north")
+ * @property {string} buildingName - Building display name (e.g. "North Hall")
+ * @property {number} floor - Floor number
+ * @property {number} capacity - Maximum seating capacity
+ * @property {'classroom' | 'study room'} type - Room type
+ * @property {Record<string, number>} walkMinutes - Map of fromBuildingId -> one-way walking minutes
+ * @property {Device[]} devices - Smart-switched devices in the room
+ * @property {Reading} reading - Latest simulated sensor reading
+ * @property {OccupancyEstimate} occupancy - Latest occupancy estimate + Wi-Fi cross-check
+ * @property {'normal' | 'warning' | 'reduced' | 'off'} stage - Current staged-control stage
+ * @property {number | null} minutesToNextStage - Minutes until next stage transition, or null
+ * @property {number} emptyMinutes - Consecutive minutes with doorCount === 0
+ * @property {StayOverride | null} activeStay - Active Stay override, or null
+ * @property {ScheduleEntry | null} scheduleNow - Active schedule entry at current clock time, or null
+ * @property {number} totalKw - Sum of currentKw across all devices (same as reading.totalKw)
+ * @property {number} ratedKw - Sum of ratedKw across all devices
+ *
+ * @typedef {Object} SimulationState
+ * @property {number} clockMinutes - Simulated minutes since midnight (never goes backwards)
+ * @property {string} time - Formatted 24h clock string (e.g. "20:00")
+ * @property {boolean} running - Whether the simulation clock is playing
+ * @property {number} speed - Active speed multiplier (one of allowedSpeeds)
+ * @property {'normal' | 'exam-week'} dayType - Active schedule mode
+ * @property {number[]} allowedSpeeds - Valid speed values ([1, 5, 15, 60])
+ *
+ * @typedef {Object} StageEvaluation
+ * @property {'normal' | 'warning' | 'reduced' | 'off'} stage - Evaluated stage ("normal" on fail-safe)
+ * @property {number | null} minutesToNextStage - Minutes until next transition, or null
+ * @property {string[]} actions - Human-readable simulated actions taken/planned
+ * @property {boolean} [failSafeTriggered] - Present and true only if an internal error occurred
+ *
+ * @typedef {Object} Anomaly
+ * @property {string} id - Anomaly ID (e.g. "anom-r-n208")
+ * @property {string} roomId - Flagged room ID
+ * @property {string} roomName - Flagged room display name
+ * @property {string} time - Formatted 24h time when detected (e.g. "20:00")
+ * @property {number} score - Isolation Forest anomaly score in [0, 1] (higher = more unusual)
+ * @property {string[]} topFeatures - Human-readable top contributing signals
+ * @property {string[]} featureKeys - Internal feature keys driving the anomaly
+ * @property {string} explanation - Plain-English explanation text
+ * @property {'local-model' | 'template'} explanationSource - Which generator produced explanation
+ * @property {'open' | 'acknowledged'} status - Alert workflow status
+ * @property {string} notified - Simulated notification line ("Facilities notified (simulated)")
+ *
+ * @typedef {Object} ExplanationResult
+ * @property {string} text - Plain-English explanation text
+ * @property {'local-model' | 'template'} source - "local-model" (Ollama) or "template" (fallback)
+ *
+ * @typedef {Object} FinderResult
+ * @property {string} roomId - Room ID
+ * @property {string} name - Room display name (e.g. "Olive 102")
+ * @property {string} building - Building ID
+ * @property {string} buildingName - Building display name
+ * @property {number} floor - Floor number
+ * @property {'classroom' | 'study room'} type - Room type
+ * @property {number} walkMinutes - One-way walking minutes from fromBuildingId (number, not a map)
+ * @property {number} occupied - Current occupancy (door counter)
+ * @property {number} capacity - Maximum seating capacity
+ * @property {number} freeSeats - capacity - occupied (always >= 1)
+ * @property {'normal'} stage - Always "normal" (comfortable)
+ * @property {number} maxWalkMinutes - Applied limit: Math.floor(breakMinutes / 2)
+ * @property {string} reason - Plain-English explanation of why this room was ranked here
+ *
+ * @typedef {Object} ImpactResult
+ * @property {'normal' | 'exam-week'} scenario - Scenario evaluated
+ * @property {number} openHours - Assumed open hours per day for this scenario
+ * @property {boolean} isEstimate - Always true (all numbers are simulated estimates)
+ * @property {{ kwhPerDay: number, co2eKgPerDay: number, studentMinutes: number }} without - Baseline without system
+ * @property {{ buildingKwhPerDay: number, aiServerKwhPerDay: number, kwhPerDay: number, co2eKgPerDay: number, studentMinutes: number }} with - Totals with system
+ * @property {{ kwhPerDay: number, percent: number, co2eKgPerDay: number, studentMinutes: number }} savings - Estimated savings (without - with)
+ * @property {{ scenarioA: string, scenarioB: string, studentBenefit: string, environmentalBenefit: string }} summaryTexts - Copy-ready lines for Project_Summary.pdf
+ * @property {{ key: string, label: string, value: string }[]} assumptions - Labeled assumptions list
+ * @property {string} aiServerNote - Explicit note about AI server renewable-energy assumption
+ */
+
 const BUILDINGS = Object.freeze([
   { id: 'b-north', name: 'North Hall' },
   { id: 'b-central', name: 'Central Atrium' },
@@ -516,7 +637,8 @@ function requireRoom(state, roomId) {
 
 /**
  * Return all rooms with their latest simulated state.
- * Error: none (empty list if no data).
+ * Error: none (returns empty list if no data).
+ * @returns {RoomState[]}
  */
 export function getRooms() {
   try {
@@ -528,7 +650,10 @@ export function getRooms() {
 }
 
 /**
- * Return a single room with its latest state, or throw if unknown.
+ * Return a single room with its latest state.
+ * @param {string} roomId
+ * @returns {RoomState}
+ * @throws {Error} If roomId is missing or unknown.
  */
 export function getRoomById(roomId) {
   const state = loadState()
@@ -538,6 +663,7 @@ export function getRoomById(roomId) {
 
 /**
  * Return fictional campus buildings (for Student Finder origin dropdown).
+ * @returns {Building[]}
  */
 export function getBuildings() {
   return clone(BUILDINGS)
@@ -545,6 +671,7 @@ export function getBuildings() {
 
 /**
  * Return current assumptions and labeled descriptions for the UI.
+ * @returns {{ values: typeof ASSUMPTIONS, labels: { key: string, label: string, value: string }[] }}
  */
 export function getAssumptions() {
   return {
@@ -555,6 +682,7 @@ export function getAssumptions() {
 
 /**
  * Return current simulation clock and control state.
+ * @returns {SimulationState}
  */
 export function getSimulationState() {
   const state = loadState()
@@ -569,8 +697,19 @@ export function getSimulationState() {
 }
 
 /**
+ * Alias of getSimulationState() for reading the current clock, running flag, and speed.
+ * @returns {SimulationState}
+ */
+export function getSimulation() {
+  return getSimulationState()
+}
+
+/**
  * Update simulation running state, speed, or dayType.
  * Speed must be one of ASSUMPTIONS.allowedSpeeds.
+ * @param {{ running?: boolean, speed?: number, dayType?: 'normal' | 'exam-week' }} [options]
+ * @returns {SimulationState}
+ * @throws {Error} If running, speed, or dayType is invalid.
  */
 export function setSimulation({ running, speed, dayType } = {}) {
   const state = loadState()
@@ -607,6 +746,9 @@ export function setSimulation({ running, speed, dayType } = {}) {
 /**
  * Advance the simulation clock forward by the given positive number of minutes.
  * The clock never goes backwards.
+ * @param {number} minutes - Positive finite number of minutes to advance.
+ * @returns {{ simulation: SimulationState, rooms: RoomState[], anomalies: Anomaly[] }}
+ * @throws {Error} If minutes is not a positive finite number.
  */
 export function advanceSimulation(minutes) {
   if (typeof minutes !== 'number' || !Number.isFinite(minutes) || minutes <= 0) {
@@ -662,6 +804,7 @@ export function advanceSimulation(minutes) {
 
 /**
  * Reset simulation back to the deterministic seeded starting snapshot.
+ * @returns {{ simulation: SimulationState, rooms: RoomState[], anomalies: Anomaly[] }}
  */
 export function resetSimulation() {
   const state = buildFreshState()
@@ -673,8 +816,10 @@ export function resetSimulation() {
 }
 
 /**
- * Return occupancy estimate for a room: { people, source, mismatch }.
- * Error: unknown room.
+ * Return occupancy estimate for a room: { people, source, wifiDevices, wifiEstimatedPeople, mismatch }.
+ * @param {string} roomId
+ * @returns {OccupancyEstimate}
+ * @throws {Error} If roomId is unknown.
  */
 export function getOccupancyEstimate(roomId) {
   const state = loadState()
@@ -685,6 +830,8 @@ export function getOccupancyEstimate(roomId) {
 /**
  * Evaluate staged control for a room: { stage, minutesToNextStage, actions }.
  * Fail-safe: on any internal error returns stage "normal" and keeps devices on.
+ * @param {string} roomId
+ * @returns {StageEvaluation}
  */
 export function evaluateRoom(roomId) {
   try {
@@ -704,7 +851,9 @@ export function evaluateRoom(roomId) {
 /**
  * Request a Stay override for a room.
  * Minutes must be in {15, 30, 60, 120}. No open-ended option.
- * Errors: invalid minutes, invalid role, unknown room.
+ * @param {{ roomId: string, minutes: 15 | 30 | 60 | 120, role?: 'student' | 'staff' }} [params]
+ * @returns {RoomState} Updated room state with activeStay populated.
+ * @throws {Error} On invalid minutes, invalid role, or unknown room.
  */
 export function requestStay({ roomId, minutes, role = 'student' } = {}) {
   if (!ALLOWED_ROLES.includes(role)) {
@@ -735,6 +884,7 @@ export function requestStay({ roomId, minutes, role = 'student' } = {}) {
 
 /**
  * Return currently recorded anomalies (without losing acknowledgments/explanations).
+ * @returns {Anomaly[]}
  */
 export function getAnomalies() {
   const state = loadState()
@@ -743,6 +893,7 @@ export function getAnomalies() {
 
 /**
  * Run the deterministic Isolation Forest across all rooms and return flagged anomalies.
+ * @returns {Anomaly[]}
  */
 export function scoreAnomalies() {
   const state = loadState()
@@ -765,7 +916,9 @@ export function scoreAnomalies() {
 
 /**
  * Acknowledge an anomaly alert. Staff only (enforced in the service layer).
- * Errors: role not allowed, unknown id.
+ * @param {{ id: string, role: 'student' | 'staff' }} [params]
+ * @returns {Anomaly} Updated anomaly record with status "acknowledged".
+ * @throws {Error} If role is not "staff" or anomaly id is unknown.
  */
 export function acknowledgeAnomaly({ id, role } = {}) {
   if (role !== 'staff') {
@@ -789,7 +942,9 @@ export function acknowledgeAnomaly({ id, role } = {}) {
 /**
  * Generate a plain-English explanation for an anomaly.
  * Tries local Ollama; falls back to template with source "template" on failure/timeout.
- * @returns {Promise<{ text: string, source: 'local-model' | 'template' }>}
+ * @param {string} id - Anomaly ID.
+ * @returns {Promise<ExplanationResult>}
+ * @throws {Error} If anomaly id is missing or unknown.
  */
 export async function explainAnomaly(id) {
   if (typeof id !== 'string' || !id.trim()) {
@@ -822,6 +977,9 @@ export async function explainAnomaly(id) {
  * STUB_FOR_FURKAN: Find reachable, open, comfortable rooms with at least one free seat.
  * breakMinutes must be a whole number between 1 and 60.
  * Ranking: already occupied first (share rooms to save energy), then shorter walk time.
+ * @param {{ breakMinutes: number, fromBuildingId?: string }} [params]
+ * @returns {FinderResult[]} Ranked eligible rooms, or an empty list if none are reachable.
+ * @throws {Error} If breakMinutes is not an integer in 1..60 or fromBuildingId is unknown.
  */
 export function findRooms({ breakMinutes, fromBuildingId = 'b-north' } = {}) {
   if (
@@ -899,6 +1057,9 @@ export function findRooms({ breakMinutes, fromBuildingId = 'b-north' } = {}) {
 
 /**
  * Return with vs without impact comparison (labeled estimates) and copy-ready summary texts.
+ * @param {{ scenario?: 'normal' | 'exam-week', fromBuildingId?: string }} [params]
+ * @returns {ImpactResult}
+ * @throws {Error} If scenario or fromBuildingId is invalid.
  */
 export function getImpact({ scenario, fromBuildingId = 'b-north' } = {}) {
   const state = loadState()
