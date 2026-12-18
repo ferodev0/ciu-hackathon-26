@@ -45,6 +45,7 @@ export const listBuildings = () => svc.getBuildings() // [{ id, name }]
 export const getClock = () => svc.getSimulationState() // { time, running, speed, allowedSpeeds, dayType }
 export const setSim = (opts) => wrap(() => svc.setSimulation(opts))
 export const tick = (minutes) => wrap(() => svc.advanceSimulation(minutes))
+export const resetSim = () => wrap(() => svc.resetSimulation())
 export const stay = (roomId, minutes, role) =>
   wrap(() => {
     const room = svc.requestStay({ roomId, minutes, role })
@@ -54,5 +55,6 @@ export const listAlerts = () => wrap(() => svc.scoreAnomalies())
 export const ack = (id, role) => wrap(() => svc.acknowledgeAnomaly({ id, role }))
 export const explain = (id) => wrap(() => svc.explainAnomaly(id)) // { text, source: 'local-model' | 'template' }
 export const searchRooms = (breakMinutes, fromBuildingId) => wrap(() => svc.findRooms({ breakMinutes, fromBuildingId }))
+export const nextBestRoom = (breakMinutes, fromBuildingId) => wrap(() => svc.findNextBestRoom({ breakMinutes, fromBuildingId }))
 export const impact = (scenario) => wrap(() => svc.getImpact({ scenario })) // scenario: 'normal' | 'exam-week' (optional)
 export const assumptions = () => svc.getAssumptions() // { values, labels }

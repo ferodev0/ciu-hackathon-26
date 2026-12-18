@@ -48,10 +48,10 @@ const inFlight = new Map()
  * Strip leading list markers and keep up to maxSentences complete sentences
  * so a small local model never displays a cut-off sentence fragment.
  */
-function cleanModelText(raw, maxSentences = 2) {
+export function cleanModelText(raw, maxSentences = 2) {
   const normalized = raw
     .replace(/\r?\n+/g, ' ')
-    .replace(/^\s*(?:[-*]|\d+[.)]|plain-english alert:|alert:|rewrite:)\s+/i, '')
+    .replace(/^\s*(?:[-*]|\d+[.)]|plain-english alert:|answer:|alert:|rewrite:)\s+/i, '')
     .replace(/\s+/g, ' ')
     .replace(/(\d+)\.\s+(\d+)/g, '$1.$2')
     .trim()

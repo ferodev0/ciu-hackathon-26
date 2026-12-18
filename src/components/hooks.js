@@ -14,9 +14,14 @@ export function usePoll(load, deps = [], ms = 1000) {
     }
     run()
     const id = setInterval(run, ms)
+    const onStateChange = () => {
+      run()
+    }
+    window.addEventListener('ceg:state-change', onStateChange)
     return () => {
       alive = false
       clearInterval(id)
+      window.removeEventListener('ceg:state-change', onStateChange)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ms, ...deps])
@@ -33,7 +38,12 @@ export function useSimulation() {
       if (c.running) await tick(c.speed)
       setClock(getClock())
     }, 1000)
-    return () => clearInterval(id)
+    const onStateChange = () => setClock(getClock())
+    window.addEventListener('ceg:state-change', onStateChange)
+    return () => {
+      clearInterval(id)
+      window.removeEventListener('ceg:state-change', onStateChange)
+    }
   }, [])
   const control = async (opts) => {
     const res = await setSim(opts)

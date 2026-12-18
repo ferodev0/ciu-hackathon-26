@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { STAY_OPTIONS, listRooms, stay } from '../components/dataAdapter.js'
 import { usePoll } from '../components/hooks.js'
-import { Card, InlineMessage, PhoneColumn, SimulatedBadge, StageBadge } from '../components/ui.jsx'
+import { Card, InlineMessage, PhoneColumn, STAGES, SimulatedBadge, StageBadge } from '../components/ui.jsx'
 
 const MESSAGES = {
   normal: 'Everything is on. Lights, air conditioning and projector stay as they are.',
@@ -9,6 +9,8 @@ const MESSAGES = {
   reduced: 'Devices are reduced to save energy. Press Stay to restore them before they switch off.',
   off: 'Devices are switched off. Pressing Stay will keep the room available.',
 }
+
+const STEP_ORDER = ['normal', 'warning', 'reduced', 'off']
 
 export default function RoomPanel({ role }) {
   const [picked, setRoomId] = useState('')
@@ -19,31 +21,43 @@ export default function RoomPanel({ role }) {
 
   const onStay = async (minutes) => {
     const res = await stay(roomId, minutes, role)
-    setNotice(res.ok ? { kind: 'success', text: `Staying ${minutes} minutes. Automatic control is paused until ${res.data.until}.` } : { kind: 'error', text: res.error })
+    setNotice(
+      res.ok
+        ? {
+            kind: 'success',
+            text: `Staying ${minutes} minutes. Automatic control is paused until ${res.data.until}.`,
+          }
+        : { kind: 'error', text: res.error },
+    )
   }
 
   const urgent = room && (room.stage === 'warning' || room.stage === 'reduced')
+  const stageMeta = room ? (STAGES[room.stage] ?? STAGES.normal) : STAGES.normal
+  const activeStepIndex = room ? STEP_ORDER.indexOf(room.stage) : 0
 
   return (
     <PhoneColumn>
-      <header className="flex items-center justify-between">
-        <h1 className="text-xl font-bold text-slate-900">Room panel</h1>
+      <header className="flex items-center justify-between gap-2">
+        <div>
+          <h1 className="text-xl font-bold tracking-tight text-slate-900">Room panel</h1>
+          <p className="text-xs text-slate-500">Door tablet &amp; phone view</p>
+        </div>
         <SimulatedBadge />
       </header>
 
-      <label className="block text-xs text-slate-600">
-        This room
+      <label className="block text-xs font-medium text-slate-600">
+        Select room
         <select
           value={roomId}
           onChange={(e) => {
             setRoomId(e.target.value)
             setNotice(null)
           }}
-          className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base text-slate-900"
+          className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-900 shadow-2xs"
         >
           {(rooms ?? []).map((r) => (
             <option key={r.id} value={r.id}>
-              {r.name} ({r.buildingName})
+              {r.name} — {r.buildingName}
             </option>
           ))}
         </select>
@@ -53,40 +67,97 @@ export default function RoomPanel({ role }) {
 
       {room && (
         <>
-          <Card className={urgent ? 'ring-2 ring-amber-400' : ''}>
-            <div className="flex items-center justify-between">
-              <p className="text-lg font-bold text-slate-900">Room {room.name}</p>
+          <Card
+            className={`border-t-4 ${stageMeta.accentBorder} ${
+              urgent ? 'ring-2 ring-amber-300/80' : ''
+            }`}
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <p className="text-lg font-bold text-slate-900">Room {room.name}</p>
+                <p className="text-xs text-slate-500">
+                  {room.buildingName} · Floor {room.floor}
+                </p>
+              </div>
               <StageBadge stage={room.stage} />
             </div>
-            <p className="mt-2 text-sm text-slate-600">
-              {room.people} {room.people === 1 ? 'person' : 'people'} inside (from {room.source})
-            </p>
-            {room.stayUntil && <p className="mt-1 text-sm font-semibold text-emerald-700">Stay active until {room.stayUntil}</p>}
-            {room.minutesToNextStage != null && !room.stayUntil && (
-              <p className="mt-3 text-3xl font-bold tabular-nums text-slate-900">
-                {room.minutesToNextStage} min
-                <span className="ml-2 text-sm font-medium text-slate-500">until the next step</span>
-              </p>
+
+            {/* 4-stage visual stepper */}
+            <ol className="mt-4 grid grid-cols-4 gap-1.5" aria-label="Control stages">
+              {STEP_ORDER.map((step, idx) => {
+                const isActive = idx === activeStepIndex
+                const isPast = idx < activeStepIndex
+                const meta = STAGES[step]
+                return (
+                  <li key={step} className="space-y-1">
+                    <div
+                      className={`h-1.5 rounded-full ${
+                        isActive || isPast ? meta.bar : 'bg-slate-100'
+                      }`}
+                    />
+                    <span
+                      className={`block text-center text-[10px] font-semibold ${
+                        isActive ? 'text-slate-900' : 'text-slate-400'
+                      }`}
+                    >
+                      {meta.label}
+                    </span>
+                  </li>
+                )
+              })}
+            </ol>
+
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 px-3.5 py-2.5 text-sm">
+              <span className="font-medium text-slate-700">
+                <span className="font-bold tabular-nums text-slate-900">{room.people}</span>{' '}
+                {room.people === 1 ? 'person' : 'people'} inside
+              </span>
+              <span className="text-xs font-semibold tabular-nums text-slate-600">
+                {room.totalKw.toFixed(2)} kW
+              </span>
+            </div>
+
+            {room.stayUntil && (
+              <div className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm font-semibold text-emerald-900">
+                Stay active until <span className="tabular-nums">{room.stayUntil}</span>
+              </div>
             )}
-            <p className="mt-3 text-sm text-slate-700">{MESSAGES[room.stage]}</p>
+
+            {room.minutesToNextStage != null && !room.stayUntil && (
+              <div className="mt-4 rounded-xl bg-slate-900 px-4 py-3 text-white">
+                <p className="text-[11px] font-semibold tracking-wide text-slate-300 uppercase">
+                  Countdown to next step
+                </p>
+                <p className="mt-0.5 text-3xl font-bold tabular-nums">
+                  {room.minutesToNextStage} <span className="text-base font-medium text-slate-300">min</span>
+                </p>
+              </div>
+            )}
+
+            <p className="mt-3.5 text-sm leading-relaxed text-slate-700">{MESSAGES[room.stage]}</p>
           </Card>
 
           <Card className="space-y-3">
-            <p className="text-sm font-medium text-slate-700">Still using this room? Stay for:</p>
-            <div className="grid grid-cols-2 gap-2">
+            <div>
+              <p className="text-sm font-bold text-slate-900">Still using this room?</p>
+              <p className="text-xs text-slate-500">Tap to pause automatic shutoff:</p>
+            </div>
+            <div className="grid grid-cols-2 gap-2.5">
               {STAY_OPTIONS.map((m) => (
                 <button
                   key={m}
                   type="button"
                   onClick={() => onStay(m)}
-                  className="rounded-lg bg-emerald-600 px-3 py-3 text-base font-semibold text-white active:bg-emerald-700"
+                  className="rounded-xl bg-emerald-600 px-3 py-3.5 text-base font-bold text-white shadow-xs shadow-emerald-600/20 hover:bg-emerald-700 active:scale-[0.98]"
                 >
-                  {m} min
+                  + {m} min
                 </button>
               ))}
             </div>
             <InlineMessage kind={notice?.kind}>{notice?.text}</InlineMessage>
-            <p className="text-xs text-slate-500">Devices are never cut instantly: warn, then reduce, then off. You can always extend.</p>
+            <p className="text-xs leading-relaxed text-slate-500">
+              Devices are never cut instantly: warn, reduce, then off. You can always extend.
+            </p>
           </Card>
         </>
       )}

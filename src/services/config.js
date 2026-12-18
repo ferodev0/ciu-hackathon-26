@@ -44,8 +44,8 @@ export const ASSUMPTIONS = Object.freeze({
 
   // Optional local Ollama language model endpoint (no npm package; falls back to template)
   ollamaUrl: env.VITE_OLLAMA_URL || 'http://localhost:11434',
-  ollamaModel: env.VITE_OLLAMA_MODEL || 'llama3.2:3b',
-  ollamaTimeoutMs: 5000,
+  ollamaModel: env.VITE_OLLAMA_MODEL || 'qwen2.5:0.5b',
+  ollamaTimeoutMs: 30000,
 })
 
 export const ALLOWED_ROLES = Object.freeze(['student', 'staff'])

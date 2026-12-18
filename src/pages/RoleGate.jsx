@@ -1,27 +1,100 @@
-import { Card, SimulatedBadge } from '../components/ui.jsx'
+import { BrandMark, SimulatedBadge } from '../components/ui.jsx'
 
 export default function RoleGate({ onChoose }) {
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-md flex-col justify-center gap-4 px-4 py-8">
-      <header>
-        <h1 className="text-2xl font-bold text-slate-900">Campus Energy Guard</h1>
-        <p className="mt-1 text-sm text-slate-600">Less wasted electricity in study spaces, without losing comfort or access.</p>
+    <main className="mx-auto flex min-h-screen w-full max-w-lg flex-col justify-center gap-6 px-4 py-10 pb-24">
+      <header className="space-y-3 text-center">
+        <div className="flex justify-center">
+          <BrandMark className="h-12 w-12 rounded-2xl shadow-md shadow-emerald-600/20" />
+        </div>
+        <div>
+          <p className="text-xs font-semibold tracking-wider text-emerald-700 uppercase">
+            Sustainable Campus 2030 · Track 02
+          </p>
+          <h1 className="mt-1 text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">
+            Campus Energy Guard
+          </h1>
+          <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-slate-600 sm:text-base">
+            Cut electricity waste in study spaces with staged smart-plug control and local AI
+            alerts — without ever sacrificing comfort or access.
+          </p>
+        </div>
       </header>
-      <Card className="space-y-3">
-        <div className="flex items-center justify-between">
-          <p className="font-semibold text-slate-800">Choose a role</p>
+
+      <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_8px_30px_rgba(15,23,42,0.06)] sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm font-bold text-slate-900">Choose how to enter</p>
           <SimulatedBadge>SIMULATED SIGN-IN</SimulatedBadge>
         </div>
-        <button type="button" onClick={() => onChoose('student')} className="w-full rounded-lg bg-emerald-600 px-4 py-3 text-base font-semibold text-white">
-          I am a student
-        </button>
-        <button type="button" onClick={() => onChoose('staff')} className="w-full rounded-lg border border-slate-300 bg-white px-4 py-3 text-base font-semibold text-slate-800">
-          I am facilities staff
-        </button>
-        <p className="text-xs text-slate-500">
-          This is a demo sign-in with no password and no personal data. A real deployment would use campus single sign-on.
+
+        <div className="mt-4 space-y-3">
+          <button
+            type="button"
+            onClick={() => onChoose('student')}
+            className="group flex w-full items-center gap-3.5 rounded-xl bg-emerald-600 px-4 py-3.5 text-left text-white shadow-sm shadow-emerald-600/20 hover:bg-emerald-700 active:scale-[0.99]"
+          >
+            <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white/15" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" className="h-5 w-5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M22 10v6M2 10l10-5 10 5-10 5z" />
+                <path d="M6 12v5c3 3 9 3 12 0v-5" />
+              </svg>
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-base font-bold">I am a student</span>
+              <span className="block text-xs text-emerald-100">
+                Find an open, comfortable study room or extend your Stay
+              </span>
+            </span>
+            <span className="text-lg text-emerald-100 group-hover:translate-x-0.5" aria-hidden="true">
+              →
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onChoose('staff')}
+            className="group flex w-full items-center gap-3.5 rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-3.5 text-left text-slate-900 hover:border-emerald-300 hover:bg-emerald-50/40 active:scale-[0.99]"
+          >
+            <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white text-slate-700 ring-1 ring-slate-200" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" className="h-5 w-5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="3" y="3" width="7" height="9" rx="1" />
+                <rect x="14" y="3" width="7" height="5" rx="1" />
+                <rect x="14" y="12" width="7" height="9" rx="1" />
+                <rect x="3" y="16" width="7" height="5" rx="1" />
+              </svg>
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-base font-bold">I am facilities staff</span>
+              <span className="block text-xs text-slate-600">
+                Monitor all 8 rooms, review AI alerts, and compare impact
+              </span>
+            </span>
+            <span className="text-lg text-slate-400 group-hover:translate-x-0.5 group-hover:text-emerald-700" aria-hidden="true">
+              →
+            </span>
+          </button>
+        </div>
+
+        <p className="mt-4 border-t border-slate-100 pt-3.5 text-xs leading-relaxed text-slate-500">
+          Demo sign-in with no password and no personal data. A real campus deployment would use
+          university single sign-on.
         </p>
-      </Card>
+      </section>
+
+      <ul className="grid grid-cols-3 gap-2 text-center text-[11px] font-medium text-slate-600">
+        <li className="rounded-xl border border-slate-200/70 bg-white/70 px-2 py-2.5">
+          <span className="block font-bold text-slate-900">Warn → Eco → Off</span>
+          Never cuts abruptly
+        </li>
+        <li className="rounded-xl border border-slate-200/70 bg-white/70 px-2 py-2.5">
+          <span className="block font-bold text-slate-900">Local AI</span>
+          Runs on campus PC
+        </li>
+        <li className="rounded-xl border border-slate-200/70 bg-white/70 px-2 py-2.5">
+          <span className="block font-bold text-slate-900">Privacy-first</span>
+          Anonymous counts
+        </li>
+      </ul>
     </main>
   )
 }

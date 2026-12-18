@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import AppShell from './pages/AppShell.jsx'
 import {
+  askAssistant,
   clearSimulatedCrisis,
   explainAnomaly,
   getActiveSimulatedCrisis,
@@ -234,8 +235,9 @@ function SimulatedCrisisWidget() {
           <button
             type="button"
             onClick={() => setExpanded(true)}
-            className="rounded-full border border-red-300 bg-red-600 px-4 py-2 text-xs font-bold text-white shadow-lg hover:bg-red-700"
+            className="inline-flex items-center gap-2 rounded-full border border-red-300 bg-red-600 px-4 py-2.5 text-xs font-bold text-white shadow-lg shadow-red-600/25 hover:bg-red-700 active:scale-[0.98]"
           >
+            <span className="h-2 w-2 rounded-full bg-white" aria-hidden="true" />
             Alert active: {crisis.roomName} · View
           </button>
         )}
@@ -244,8 +246,13 @@ function SimulatedCrisisWidget() {
             type="button"
             onClick={runCrisis}
             title="Trigger a simulated energy or sensor crisis for the AI to detect and explain"
-            className="rounded-full border border-amber-400 bg-amber-500 px-4 py-2 text-xs font-bold text-white shadow-lg hover:bg-amber-600"
+            className="inline-flex items-center gap-2 rounded-full border border-amber-300 bg-slate-900 px-4 py-2.5 text-xs font-bold text-white shadow-lg shadow-slate-900/20 hover:bg-slate-800 active:scale-[0.98]"
           >
+            <svg viewBox="0 0 24 24" fill="none" className="h-3.5 w-3.5 text-amber-400" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+              <line x1="12" y1="9" x2="12" y2="13" />
+              <line x1="12" y1="17" x2="12.01" y2="17" />
+            </svg>
             Simulate crisis (demo)
           </button>
         )}
@@ -254,10 +261,196 @@ function SimulatedCrisisWidget() {
   )
 }
 
+const QUICK_PROMPTS = {
+  student: [
+    'Best study room for a 15-min break?',
+    'Any room for a 5-min break from North Hall?',
+    'Any room for a 5-min break from East Annex?',
+    'How does the Stay button work?',
+  ],
+  staff: [
+    'Which rooms have open alerts right now?',
+    'How much power is the campus using?',
+    'What is the status of Olive 201?',
+    'Best study room for a 15-min break?',
+  ],
+}
+
+function AskCampusAIWidget({ role }) {
+  const effectiveRole = role === 'staff' ? 'staff' : 'student'
+  const [open, setOpen] = useState(false)
+  const [input, setInput] = useState('')
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+  const [reply, setReply] = useState(null) // { question, text, source, items }
+
+  const submitQuestion = async (rawQuestion) => {
+    const q = rawQuestion.trim()
+    if (q.length < 2) {
+      setError('Please enter a short question (at least 2 characters).')
+      return
+    }
+    setError('')
+    setLoading(true)
+    setInput(q)
+    try {
+      const res = await askAssistant({ question: q, role: effectiveRole })
+      setReply({ question: q, ...res })
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not answer your question.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const onFormSubmit = (e) => {
+    e.preventDefault()
+    if (!loading) submitQuestion(input)
+  }
+
+  const prompts = QUICK_PROMPTS[effectiveRole]
+
+  return (
+    <div className="fixed bottom-3 left-3 z-30 flex max-w-[calc(100vw-1.5rem)] flex-col items-start gap-2">
+      {open && (
+        <section
+          aria-label="Ask Campus AI assistant"
+          className="w-[24rem] max-w-full rounded-2xl border border-emerald-200 bg-white p-4 shadow-2xl ring-1 ring-emerald-100"
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <div className="flex items-center gap-1.5">
+                <h2 className="text-sm font-bold text-slate-900">Ask Campus AI</h2>
+                <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-800 ring-1 ring-emerald-200">
+                  Local · Private
+                </span>
+              </div>
+              <p className="mt-0.5 text-[11px] text-slate-500">
+                {effectiveRole === 'staff'
+                  ? 'Ask about alerts, power usage, rooms, or savings.'
+                  : 'Ask for the best study room, room status, or Stay rules.'}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setOpen(false)}
+              aria-label="Close assistant"
+              className="rounded-lg px-2 py-1 text-base leading-none font-semibold text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+            >
+              ×
+            </button>
+          </div>
+
+          <div className="mt-3 flex flex-wrap gap-1.5">
+            {prompts.map((p) => (
+              <button
+                key={p}
+                type="button"
+                disabled={loading}
+                onClick={() => submitQuestion(p)}
+                className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-left text-[11px] font-medium text-slate-700 hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-900 disabled:opacity-50"
+              >
+                {p}
+              </button>
+            ))}
+          </div>
+
+          <form onSubmit={onFormSubmit} className="mt-3 flex items-center gap-2">
+            <input
+              type="text"
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              maxLength={200}
+              placeholder={
+                effectiveRole === 'staff'
+                  ? 'e.g. Which room uses the most power?'
+                  : 'e.g. Best room for a 15-min break?'
+              }
+              className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 sm:text-sm"
+            />
+            <button
+              type="submit"
+              disabled={loading}
+              className="shrink-0 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50 sm:text-sm"
+            >
+              {loading ? '…' : 'Ask'}
+            </button>
+          </form>
+
+          {error && <p className="mt-2 text-xs font-medium text-red-700">{error}</p>}
+
+          {loading && (
+            <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600">
+              Checking live simulated data and phrasing with local AI…
+            </div>
+          )}
+
+          {!loading && reply && (
+            <div className="mt-3 space-y-2 rounded-xl border border-emerald-200 bg-emerald-50/50 p-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="truncate text-[11px] font-semibold text-slate-600">
+                  “{reply.question}”
+                </span>
+                <span
+                  className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                    reply.source === 'local-model'
+                      ? 'bg-emerald-100 text-emerald-800'
+                      : 'bg-slate-200 text-slate-700'
+                  }`}
+                >
+                  {SOURCE_LABEL[reply.source] || reply.source}
+                </span>
+              </div>
+              <p className="text-sm leading-relaxed text-slate-800">{reply.text}</p>
+              {reply.items?.length > 0 && (
+                <ul className="space-y-1.5 border-t border-emerald-200/70 pt-2">
+                  {reply.items.map((item) => (
+                    <li
+                      key={`${item.title}-${item.badge}`}
+                      className="flex items-center justify-between gap-2 rounded-lg bg-white px-2.5 py-1.5 text-xs ring-1 ring-slate-200/70"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate font-bold text-slate-900">{item.title}</p>
+                        <p className="truncate text-[11px] text-slate-500">{item.subtitle}</p>
+                      </div>
+                      <span className="shrink-0 rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-slate-700">
+                        {item.badge}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+
+          <p className="mt-2.5 text-[10px] leading-snug text-slate-400">
+            Facts &amp; rankings come from the live simulation engine; the local model only explains
+            them.
+          </p>
+        </section>
+      )}
+
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        className="inline-flex items-center gap-2 rounded-full border border-emerald-400/60 bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white shadow-lg shadow-emerald-600/25 hover:bg-emerald-700 active:scale-[0.98]"
+      >
+        <svg viewBox="0 0 24 24" fill="none" className="h-3.5 w-3.5" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+        </svg>
+        {open ? 'Hide AI' : 'Ask AI'}
+      </button>
+    </div>
+  )
+}
+
 export default function App() {
+  const [role, setRole] = useState(null)
   return (
     <>
-      <AppShell />
+      <AppShell onRoleChange={setRole} />
+      <AskCampusAIWidget key={role || 'guest'} role={role} />
       <SimulatedCrisisWidget />
     </>
   )
