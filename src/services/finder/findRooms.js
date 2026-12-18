@@ -1,14 +1,21 @@
 // Student Finder logic for Scenarios A (15-min break) and B (5-min break).
 // Pure validation + filtering + energy-aware ranking with plain-English reasons.
+// Directly compatible with dataService.js, impactService.js, and StudentFinder.jsx.
 
 import { FINDER_CONFIG } from '../simulation/config.js'
 import { BUILDING_IDS, getBuildingName } from '../simulation/seedData.js'
-import { getRoomsWithState, getSimulationState } from '../simulation/simulationEngine.js'
+import { getRawSimulationState, getRooms } from '../simulation/simulationEngine.js'
+
+function isRoomOpenForStudy(room) {
+  if (typeof room.isOpenForStudy === 'boolean') return room.isOpenForStudy
+  const kind = room.scheduleNow?.kind ?? room.activeSchedule?.kind
+  return kind === 'open study' || kind === 'open-study'
+}
 
 /**
  * Validates Student Finder inputs at the service layer.
  */
-export function validateFinderInput({ breakMinutes, fromBuildingId }) {
+export function validateFinderInput({ breakMinutes, fromBuildingId = 'b-north' } = {}) {
   if (
     typeof breakMinutes !== 'number' ||
     !Number.isInteger(breakMinutes) ||
@@ -22,7 +29,7 @@ export function validateFinderInput({ breakMinutes, fromBuildingId }) {
 
   if (typeof fromBuildingId !== 'string' || !BUILDING_IDS.includes(fromBuildingId)) {
     throw new Error(
-      `Unknown building id "${String(fromBuildingId)}". Choose one of: ${BUILDING_IDS.join(', ')}.`,
+      `Unknown building ID: ${String(fromBuildingId)}. Choose one of: ${BUILDING_IDS.join(', ')}.`,
     )
   }
 
@@ -38,84 +45,83 @@ function buildRecommendationReason({
   maxWalkMinutes,
   breakMinutes,
   alreadyOccupied,
-  occupiedSeats,
+  occupied,
   capacity,
   freeSeats,
 }) {
   const walkPart = `${walkMinutes} min walk (within ${maxWalkMinutes} min limit for a ${breakMinutes}-min break)`
   const sharePart = alreadyOccupied
-    ? `already occupied (${occupiedSeats}/${capacity} seats) so sharing keeps fewer rooms powered`
-    : `currently empty (${freeSeats} seats free; ranked below already-occupied rooms)`
-  return `${walkPart}; open and comfortable; ${sharePart}; ${freeSeats} free ${freeSeats === 1 ? 'seat' : 'seats'}.`
+    ? `already occupied (${occupied}/${capacity}) so sharing saves energy`
+    : `currently empty (${freeSeats} free seats; ranked below occupied rooms)`
+  return `${walkPart}, ${freeSeats} free ${freeSeats === 1 ? 'seat' : 'seats'}, ${sharePart}`
 }
 
 /**
  * Exam-week night consolidation hint ([If time] #3, suggestion only):
  * Suggests moving from the emptiest low-occupancy open study room to another open room
- * that can comfortably hold those students, so one fewer room needs to stay powered.
+ * with enough free seats so one fewer room needs to stay powered.
  */
 export function buildConsolidationSuggestion(rooms, dayType) {
   if (dayType !== 'exam-week') return null
 
   const openOccupied = rooms
-    .filter(
-      (r) =>
-        r.isOpenForStudy &&
-        r.stage === 'normal' &&
-        r.occupancy.people > 0 &&
-        r.occupancy.people < r.capacity,
-    )
-    .sort((a, b) => a.occupancy.people - b.occupancy.people)
+    .filter((r) => {
+      const people = r.occupancy?.people ?? 0
+      return isRoomOpenForStudy(r) && r.stage === 'normal' && people > 0 && people < r.capacity
+    })
+    .sort((a, b) => (a.occupancy?.people ?? 0) - (b.occupancy?.people ?? 0))
 
   if (openOccupied.length < 2) return null
 
   const emptiest = openOccupied[0]
-  // Only suggest consolidation when the emptiest room has very few students (<= 30% full)
-  if (emptiest.occupancy.people / emptiest.capacity > 0.3) return null
+  const emptiestPeople = emptiest.occupancy?.people ?? 0
+  if (emptiestPeople / emptiest.capacity > 0.3) return null
 
-  const target = openOccupied
-    .slice(1)
-    .find((candidate) => candidate.freeSeats >= emptiest.occupancy.people)
+  const target = openOccupied.slice(1).find((candidate) => {
+    const free = candidate.capacity - (candidate.occupancy?.people ?? 0)
+    return free >= emptiestPeople
+  })
 
   if (!target) return null
 
+  const targetFree = target.capacity - (target.occupancy?.people ?? 0)
   return {
     fromRoomId: emptiest.id,
     fromRoomName: emptiest.name,
-    fromPeople: emptiest.occupancy.people,
+    fromPeople: emptiestPeople,
     toRoomId: target.id,
     toRoomName: target.name,
-    toFreeSeats: target.freeSeats,
-    message: `Night-mode suggestion (optional): ${emptiest.name} has only ${emptiest.occupancy.people} student(s). Moving to ${target.name} (${target.freeSeats} free seats) would allow ${emptiest.name} to power down.`,
+    toFreeSeats: targetFree,
+    message: `Night-mode suggestion (optional): ${emptiest.name} has only ${emptiestPeople} student(s). Moving to ${target.name} (${targetFree} free seats) would allow ${emptiest.name} to power down.`,
   }
 }
 
 /**
  * Finds and ranks reachable, open, comfortable rooms with at least one free seat.
- * Returns an array of ranked recommendations (empty array if none match).
+ * Returns an array of ranked recommendations (empty list if none qualify).
  */
-export function findRooms({ breakMinutes, fromBuildingId }, providedRooms = null) {
+export function findRooms({ breakMinutes, fromBuildingId = 'b-north' } = {}, providedRooms = null) {
   const { maxWalkMinutes } = validateFinderInput({ breakMinutes, fromBuildingId })
-  const rooms = Array.isArray(providedRooms) ? providedRooms : getRoomsWithState()
+  const rooms = Array.isArray(providedRooms) ? providedRooms : getRooms()
 
   const eligible = []
 
   for (const room of rooms) {
-    const walkMinutes = room.walkMinutes?.[fromBuildingId]
-    if (typeof walkMinutes !== 'number') continue
+    const walkMinutes = Number(room.walkMinutes?.[fromBuildingId])
+    if (!Number.isFinite(walkMinutes)) continue
 
     // Constraint 1: reachable within half the break (one-way)
     if (walkMinutes > maxWalkMinutes) continue
 
     // Constraint 2: open for study, normal (comfortable) stage, and at least 1 free seat
-    if (!room.isOpenForStudy) continue
+    if (!isRoomOpenForStudy(room)) continue
     if (room.stage !== 'normal') continue
 
-    const occupiedSeats = room.occupancy?.people ?? 0
-    const freeSeats = Math.max(0, room.capacity - occupiedSeats)
+    const occupied = Math.max(0, Number(room.occupancy?.people) || 0)
+    const freeSeats = Math.max(0, room.capacity - occupied)
     if (freeSeats < 1) continue
 
-    const alreadyOccupied = occupiedSeats > 0
+    const alreadyOccupied = occupied > 0
 
     eligible.push({
       roomId: room.id,
@@ -124,26 +130,27 @@ export function findRooms({ breakMinutes, fromBuildingId }, providedRooms = null
       buildingName: room.buildingName ?? getBuildingName(room.building),
       floor: room.floor,
       type: room.type,
+      walkMinutes,
+      occupied,
       capacity: room.capacity,
-      occupiedSeats,
       freeSeats,
       alreadyOccupied,
-      walkMinutes,
-      maxWalkMinutes,
       stage: room.stage,
+      maxWalkMinutes,
       reason: buildRecommendationReason({
         walkMinutes,
         maxWalkMinutes,
         breakMinutes,
         alreadyOccupied,
-        occupiedSeats,
+        occupied,
         capacity: room.capacity,
         freeSeats,
       }),
     })
   }
 
-  // Ranking: already occupied first (sharing saves energy), then shorter walk, then more free seats.
+  // Ranking (Section 4.1 C): already occupied first (sharing saves energy),
+  // then shorter walking time, then more free seats.
   eligible.sort((a, b) => {
     if (a.alreadyOccupied !== b.alreadyOccupied) {
       return a.alreadyOccupied ? -1 : 1
@@ -164,10 +171,13 @@ export function findRooms({ breakMinutes, fromBuildingId }, providedRooms = null
  * Detailed wrapper returning ranked rooms plus maxWalkMinutes, an empty-state message,
  * and an optional exam-week consolidation suggestion.
  */
-export function findRoomsDetailed({ breakMinutes, fromBuildingId }, providedState = null) {
+export function findRoomsDetailed(
+  { breakMinutes, fromBuildingId = 'b-north' } = {},
+  providedState = null,
+) {
   const { maxWalkMinutes } = validateFinderInput({ breakMinutes, fromBuildingId })
-  const state = providedState ?? getSimulationState()
-  const allRooms = getRoomsWithState(state)
+  const state = providedState ?? getRawSimulationState()
+  const allRooms = getRooms(state)
   const rooms = findRooms({ breakMinutes, fromBuildingId }, allRooms)
   const fromBuildingName = getBuildingName(fromBuildingId)
 
@@ -183,7 +193,7 @@ export function findRoomsDetailed({ breakMinutes, fromBuildingId }, providedStat
     fromBuildingId,
     fromBuildingName,
     emptyMessage,
-    consolidationSuggestion: buildConsolidationSuggestion(allRooms, state.clock.dayType),
+    consolidationSuggestion: buildConsolidationSuggestion(allRooms, state.dayType),
     simulated: true,
   }
 }

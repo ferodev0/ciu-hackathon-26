@@ -8,30 +8,37 @@ import { ALLOWED_ROLES, STAY_ALLOWED_MINUTES } from '../simulation/config.js'
  */
 export function validateStayRequest({ roomId, minutes, role = 'student' }, validRoomIds) {
   if (typeof roomId !== 'string' || roomId.trim() === '') {
-    throw new Error('Room id is required to request a Stay override.')
+    throw new Error('Room ID is required to request a Stay override.')
   }
 
   if (Array.isArray(validRoomIds) && !validRoomIds.includes(roomId)) {
-    throw new Error(`Unknown room id: "${roomId}".`)
+    throw new Error(`Unknown room: ${roomId}`)
   }
 
-  if (typeof minutes !== 'number' || !Number.isInteger(minutes) || !STAY_ALLOWED_MINUTES.includes(minutes)) {
+  if (
+    typeof minutes !== 'number' ||
+    !Number.isInteger(minutes) ||
+    !STAY_ALLOWED_MINUTES.includes(minutes)
+  ) {
     throw new Error(
-      `Invalid Stay duration (${String(minutes)}). Choose one of: ${STAY_ALLOWED_MINUTES.join(', ')} minutes.`,
+      `Stay duration must be one of: ${STAY_ALLOWED_MINUTES.join(', ')} minutes.`,
     )
   }
 
   if (role != null && !ALLOWED_ROLES.includes(role)) {
-    throw new Error(`Invalid role "${String(role)}". Allowed roles: ${ALLOWED_ROLES.join(', ')}.`)
+    throw new Error(`Role must be "student" or "staff".`)
   }
 
   return { roomId, minutes, role: role ?? 'student' }
 }
 
 /**
- * Creates a validated StayOverride entity.
+ * Creates a validated StayOverride entity (compatible with dataService.js and dataAdapter.js).
  */
-export function createStayOverride({ roomId, minutes, startedAtMinutes, role = 'student' }, validRoomIds) {
+export function createStayOverride(
+  { roomId, minutes, startedAtMinutes, role = 'student' },
+  validRoomIds,
+) {
   const validated = validateStayRequest({ roomId, minutes, role }, validRoomIds)
   if (typeof startedAtMinutes !== 'number' || !Number.isFinite(startedAtMinutes) || startedAtMinutes < 0) {
     throw new Error('Invalid simulation timestamp for Stay override.')
@@ -42,6 +49,7 @@ export function createStayOverride({ roomId, minutes, startedAtMinutes, role = '
     startedAt: startedAtMinutes,
     expiresAt: startedAtMinutes + validated.minutes,
     minutes: validated.minutes,
+    requestedByRole: validated.role,
     role: validated.role,
   }
 }
@@ -50,17 +58,19 @@ export function createStayOverride({ roomId, minutes, startedAtMinutes, role = '
  * Returns the active StayOverride for a room at currentTimeMinutes, or null if none/expired.
  * Also sets preExpiryPrompt=true when 5 minutes or fewer remain.
  */
-export function getActiveStay(stayOverridesByRoom, roomId, currentTimeMinutes) {
-  const stay = stayOverridesByRoom?.[roomId]
+export function getActiveStay(staysByRoom, roomId, currentTimeMinutes) {
+  const stay = staysByRoom?.[roomId]
   if (!stay) return null
 
-  const remainingMinutes = Math.max(0, Math.ceil(stay.expiresAt - currentTimeMinutes))
+  const expiresAt = stay.expiresAt ?? stay.startedAt + stay.minutes
+  const remainingMinutes = Math.max(0, Math.ceil(expiresAt - currentTimeMinutes))
   if (remainingMinutes <= 0) {
     return null
   }
 
   return {
     ...stay,
+    expiresAt,
     remainingMinutes,
     preExpiryPrompt: remainingMinutes <= 5,
   }
