@@ -613,6 +613,10 @@ function loadState() {
     existing &&
     Array.isArray(existing.rooms) &&
     existing.rooms.length > 0 &&
+    Array.isArray(existing.rooms[0]?.devices) &&
+    Array.isArray(existing.schedules) &&
+    existing.stays &&
+    typeof existing.stays === 'object' &&
     typeof existing.clockMinutes === 'number'
   ) {
     return existing
