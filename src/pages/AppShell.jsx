@@ -16,7 +16,7 @@ const TABS = [
   { id: 'finder', label: 'Student finder', roles: ['student', 'staff'] },
 ]
 
-export default function AppShell({ onRoleChange } = {}) {
+export default function AppShell({ onRoleChange, onHome } = {}) {
   const [role, setRole] = useState(null)
   const [tab, setTab] = useState(null)
   const { clock, control } = useSimulation()
@@ -24,6 +24,7 @@ export default function AppShell({ onRoleChange } = {}) {
   if (!role) {
     return (
       <RoleGate
+        onHome={onHome}
         onChoose={(r) => {
           setRole(r)
           setTab(r === 'staff' ? 'dashboard' : 'finder')
@@ -39,12 +40,17 @@ export default function AppShell({ onRoleChange } = {}) {
     <div className="min-h-screen bg-slate-950 bg-[radial-gradient(1200px_500px_at_50%_-120px,rgba(16,185,129,0.12),transparent_65%)] pb-20 text-slate-100">
       <nav className="sticky top-0 z-20 border-b border-slate-800 bg-slate-950/90 backdrop-blur-md">
         <div className="mx-auto flex max-w-6xl items-center gap-2 px-3 py-2.5 sm:px-4">
-          <div className="mr-1 flex shrink-0 items-center gap-2">
+          <button
+            type="button"
+            onClick={() => onHome?.()}
+            title="Back to landing page"
+            className="mr-1 flex shrink-0 items-center gap-2 rounded-lg px-1 py-0.5 text-left hover:bg-slate-800/70"
+          >
             <BrandMark />
             <span className="hidden text-sm font-bold tracking-tight text-slate-100 md:inline">
               Campus Energy Guard
             </span>
-          </div>
+          </button>
 
           <div className="no-scrollbar flex flex-1 items-center gap-1 overflow-x-auto rounded-xl border border-slate-800 bg-slate-900 p-1">
             {tabs.map((t) => (

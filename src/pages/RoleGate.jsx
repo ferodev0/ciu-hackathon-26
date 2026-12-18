@@ -1,25 +1,30 @@
 import { BrandMark, SimulatedBadge } from '../components/ui.jsx'
 
-export default function RoleGate({ onChoose }) {
+export default function RoleGate({ onChoose, onHome }) {
   return (
     <div className="min-h-screen w-full bg-slate-950 bg-[radial-gradient(1200px_500px_at_50%_-120px,rgba(16,185,129,0.14),transparent_65%)] text-slate-100">
       <main className="mx-auto flex min-h-screen w-full max-w-lg flex-col justify-center gap-6 px-4 py-10 pb-24">
         <header className="space-y-3 text-center">
-          <div className="flex justify-center">
-            <BrandMark className="h-12 w-12 rounded-2xl shadow-md shadow-emerald-950/50" />
-          </div>
-          <div>
-            <p className="text-xs font-semibold tracking-wider text-emerald-400 uppercase">
-              Sustainable Campus 2030 · Track 02
-            </p>
-            <h1 className="mt-1 text-3xl font-bold tracking-tight text-slate-100 sm:text-4xl">
-              Campus Energy Guard
-            </h1>
-            <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-slate-300 sm:text-base">
-              Cut electricity waste in study spaces with staged smart-plug control and local AI
-              alerts — without ever sacrificing comfort or access.
-            </p>
-          </div>
+          <button
+            type="button"
+            onClick={() => onHome?.()}
+            title="Back to landing page"
+            className="group mx-auto flex flex-col items-center gap-3 rounded-2xl px-3 py-1 hover:opacity-90"
+          >
+            <BrandMark className="h-12 w-12 rounded-2xl shadow-md shadow-emerald-950/50 transition-transform group-hover:scale-105" />
+            <div>
+              <p className="text-xs font-semibold tracking-wider text-emerald-400 uppercase">
+                Sustainable Campus 2030 · Track 02
+              </p>
+              <h1 className="mt-1 text-3xl font-bold tracking-tight text-slate-100 sm:text-4xl">
+                Campus Energy Guard
+              </h1>
+            </div>
+          </button>
+          <p className="mx-auto max-w-md text-sm leading-relaxed text-slate-300 sm:text-base">
+            Cut electricity waste in study spaces with staged smart-plug control and local AI
+            alerts — without ever sacrificing comfort or access.
+          </p>
         </header>
 
         <section className="rounded-2xl border border-slate-800 bg-slate-900 p-5 shadow-xl shadow-black/40 sm:p-6">
