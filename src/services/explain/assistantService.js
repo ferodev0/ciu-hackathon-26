@@ -129,7 +129,17 @@ export function groundQuestion({ question, role, rooms, anomalies, findRoomsFn, 
     }
   }
 
-  // 4. Rules / Stay / staged control / projector / privacy
+  // 4. Privacy
+  if (/\b(privacy|private|personal data|mac address|track|tracking|anonymous)\b/i.test(lower)) {
+    return {
+      intent: 'privacy',
+      facts:
+        'No personal data, names, accounts, or MAC addresses are collected — the door counter is a number and Wi-Fi is an anonymous device count per room. The language model runs locally on a campus machine, so no data is sent to an outside service.',
+      items: [],
+    }
+  }
+
+  // 4b. Rules / Stay / staged control / projector / fail-safe
   if (/\b(stay|extend|shut|turn off|rules?|polic|projectors?|how does|privacy|fail-?safe|stages?|warn)/i.test(lower)) {
     const facts = `The system never cuts power instantly: an empty room warns at ${ASSUMPTIONS.warnMinutes} min, reduces at ${ASSUMPTIONS.reduceMinutes} min, and switches off at ${ASSUMPTIONS.offMinutes} min (projectors cool to standby first). Anyone inside can press Stay for 15, 30, 60, or 120 minutes, and if the controller errors, devices stay on.`
     return {

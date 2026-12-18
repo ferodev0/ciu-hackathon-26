@@ -262,6 +262,12 @@ function SimulatedCrisisWidget() {
 }
 
 const QUICK_PROMPTS = {
+  guest: [
+    'How does staged shutoff work?',
+    'How is student privacy protected?',
+    'Best study room for a 15-min break?',
+    'How much energy can the campus save?',
+  ],
   student: [
     'Best study room for a 15-min break?',
     'Any room for a 5-min break from North Hall?',
@@ -277,6 +283,7 @@ const QUICK_PROMPTS = {
 }
 
 function AskCampusAIWidget({ role }) {
+  const promptGroup = role === 'staff' ? 'staff' : role === 'student' ? 'student' : 'guest'
   const effectiveRole = role === 'staff' ? 'staff' : 'student'
   const [open, setOpen] = useState(false)
   const [input, setInput] = useState('')
@@ -308,7 +315,7 @@ function AskCampusAIWidget({ role }) {
     if (!loading) submitQuestion(input)
   }
 
-  const prompts = QUICK_PROMPTS[effectiveRole]
+  const prompts = QUICK_PROMPTS[promptGroup]
 
   return (
     <div className="fixed bottom-3 left-3 z-30 flex max-w-[calc(100vw-1.5rem)] flex-col items-start gap-2">
@@ -326,9 +333,11 @@ function AskCampusAIWidget({ role }) {
                 </span>
               </div>
               <p className="mt-0.5 text-[11px] text-slate-500">
-                {effectiveRole === 'staff'
+                {promptGroup === 'staff'
                   ? 'Ask about alerts, power usage, rooms, or savings.'
-                  : 'Ask for the best study room, room status, or Stay rules.'}
+                  : promptGroup === 'student'
+                    ? 'Ask for the best study room, room status, or Stay rules.'
+                    : 'Ask how Campus Energy Guard works before choosing a role.'}
               </p>
             </div>
             <button
@@ -362,9 +371,11 @@ function AskCampusAIWidget({ role }) {
               onChange={(e) => setInput(e.target.value)}
               maxLength={200}
               placeholder={
-                effectiveRole === 'staff'
+                promptGroup === 'staff'
                   ? 'e.g. Which room uses the most power?'
-                  : 'e.g. Best room for a 15-min break?'
+                  : promptGroup === 'student'
+                    ? 'e.g. Best room for a 15-min break?'
+                    : 'e.g. How does staged shutoff work?'
               }
               className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 sm:text-sm"
             />
