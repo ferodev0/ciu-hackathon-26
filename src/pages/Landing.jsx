@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { SimulatedBadge } from '../components/ui.jsx'
 
 // Landing page shown before the role gate. Layout style inspired by modern SaaS
@@ -66,12 +66,62 @@ const FAQ = [
   },
 ]
 
-const SAMPLE_ROOMS = [
-  { name: 'Room A', people: 12, stage: 'Normal', cls: 'bg-emerald-100 text-emerald-800', dot: 'bg-emerald-500' },
-  { name: 'Room B', people: 0, stage: 'Warning', cls: 'bg-amber-100 text-amber-800', dot: 'bg-amber-500' },
-  { name: 'Room C', people: 0, stage: 'Reduced', cls: 'bg-orange-100 text-orange-800', dot: 'bg-orange-500' },
-  { name: 'Room D', people: 0, stage: 'Off', cls: 'bg-slate-200 text-slate-700', dot: 'bg-slate-500' },
+const SAMPLE_STAGES = [
+  { stage: 'Normal', cls: 'bg-emerald-100 text-emerald-800', dot: 'bg-emerald-500' },
+  { stage: 'Warning', cls: 'bg-amber-100 text-amber-800', dot: 'bg-amber-500' },
+  { stage: 'Reduced', cls: 'bg-orange-100 text-orange-800', dot: 'bg-orange-500' },
+  { stage: 'Off', cls: 'bg-slate-200 text-slate-700', dot: 'bg-slate-500' },
 ]
+// Made-up example rooms. offset shifts where each room is in the looping demo.
+const SAMPLE_ROOMS = [
+  { name: 'Room A', offset: 0 },
+  { name: 'Room B', offset: 1 },
+  { name: 'Room C', offset: 2 },
+  { name: 'Room D', offset: 3 },
+]
+
+const ANIMATION_CSS = `
+@keyframes ceg-float { 0%,100% { transform: translateY(0) } 50% { transform: translateY(-14px) } }
+@keyframes ceg-pulse { 0%,100% { opacity: .55 } 50% { opacity: 1 } }
+.ceg-float { animation: ceg-float 7s ease-in-out infinite; }
+.ceg-float-slow { animation: ceg-float 10s ease-in-out infinite reverse; }
+.ceg-pulse { animation: ceg-pulse 2s ease-in-out infinite; }
+.ceg-reveal { opacity: 0; transform: translateY(24px); transition: opacity .7s ease, transform .7s ease; }
+.ceg-reveal.ceg-in { opacity: 1; transform: none; }
+.ceg-tilt { transition: transform .25s ease-out; transform-style: preserve-3d; }
+@media (prefers-reduced-motion: reduce) {
+  .ceg-float, .ceg-float-slow, .ceg-pulse { animation: none; }
+  .ceg-reveal { opacity: 1; transform: none; transition: none; }
+  .ceg-tilt { transition: none; }
+}
+`
+
+// Fades a block in once it scrolls into view.
+function Reveal({ children, className = '' }) {
+  const ref = useRef(null)
+  const [seen, setSeen] = useState(false)
+  useEffect(() => {
+    const el = ref.current
+    if (!el || typeof IntersectionObserver === 'undefined') return undefined
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          setSeen(true)
+          io.disconnect()
+        }
+      },
+      { threshold: 0.15 },
+    )
+    io.observe(el)
+    return () => io.disconnect()
+  }, [])
+  const show = seen || typeof IntersectionObserver === 'undefined'
+  return (
+    <div ref={ref} className={`ceg-reveal ${show ? 'ceg-in' : ''} ${className}`}>
+      {children}
+    </div>
+  )
+}
 
 function Icon({ children }) {
   return (
@@ -100,32 +150,68 @@ function Faq({ item }) {
 }
 
 function PreviewMock() {
+  const [tick, setTick] = useState(0)
+  const [tilt, setTilt] = useState({ x: 8, y: -8 })
+
+  // Loops the example rooms through the four stages every 2 seconds.
+  useEffect(() => {
+    const id = setInterval(() => setTick((t) => t + 1), 2000)
+    return () => clearInterval(id)
+  }, [])
+
+  const onMove = (e) => {
+    const r = e.currentTarget.getBoundingClientRect()
+    const px = (e.clientX - r.left) / r.width - 0.5
+    const py = (e.clientY - r.top) / r.height - 0.5
+    setTilt({ x: 8 - py * 10, y: -8 + px * 14 })
+  }
+
   return (
-    <div className="mx-auto w-full max-w-3xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl">
-      <div className="flex items-center gap-2 border-b border-slate-200 bg-slate-50 px-4 py-2.5">
-        <span className="h-3 w-3 rounded-full bg-red-400" aria-hidden="true" />
-        <span className="h-3 w-3 rounded-full bg-amber-400" aria-hidden="true" />
-        <span className="h-3 w-3 rounded-full bg-emerald-400" aria-hidden="true" />
-        <span className="mx-auto text-xs text-slate-500">Operator dashboard (preview)</span>
-        <SimulatedBadge />
+    <div
+      className="mx-auto w-full max-w-3xl"
+      style={{ perspective: '1200px' }}
+      onMouseMove={onMove}
+      onMouseLeave={() => setTilt({ x: 8, y: -8 })}
+    >
+      <div
+        className="ceg-tilt overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl shadow-emerald-900/10"
+        style={{ transform: `rotateX(${tilt.x}deg) rotateY(${tilt.y}deg)` }}
+      >
+        <div className="flex items-center gap-2 border-b border-slate-200 bg-slate-50 px-4 py-2.5">
+          <span className="h-3 w-3 rounded-full bg-red-400" aria-hidden="true" />
+          <span className="h-3 w-3 rounded-full bg-amber-400" aria-hidden="true" />
+          <span className="h-3 w-3 rounded-full bg-emerald-400" aria-hidden="true" />
+          <span className="mx-auto text-xs text-slate-500">Operator dashboard (preview)</span>
+          <SimulatedBadge />
+        </div>
+        <div className="grid gap-3 p-4 sm:grid-cols-2">
+          {SAMPLE_ROOMS.map((r) => {
+            const s = SAMPLE_STAGES[(tick + r.offset) % SAMPLE_STAGES.length]
+            const occupied = s.stage === 'Normal'
+            return (
+              <div
+                key={r.name}
+                className="rounded-xl border border-slate-200 p-3"
+                style={{ transform: 'translateZ(24px)' }}
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-semibold text-slate-900">{r.name}</span>
+                  <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold transition-colors duration-500 ${s.cls}`}>
+                    <span className={`h-2 w-2 rounded-full ${s.dot} ${s.stage === 'Warning' ? 'ceg-pulse' : ''}`} aria-hidden="true" />
+                    {s.stage}
+                  </span>
+                </div>
+                <p className="mt-1 text-xs text-slate-500">
+                  {occupied ? '12 people (example)' : '0 people (example)'}
+                </p>
+              </div>
+            )
+          })}
+        </div>
+        <p className="border-t border-slate-100 px-4 py-2 text-center text-[11px] text-slate-500">
+          Looping illustration with made-up example rooms. Not live data.
+        </p>
       </div>
-      <div className="grid gap-3 p-4 sm:grid-cols-2">
-        {SAMPLE_ROOMS.map((r) => (
-          <div key={r.name} className="rounded-xl border border-slate-200 p-3">
-            <div className="flex items-center justify-between">
-              <span className="text-sm font-semibold text-slate-900">{r.name}</span>
-              <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ${r.cls}`}>
-                <span className={`h-2 w-2 rounded-full ${r.dot}`} aria-hidden="true" />
-                {r.stage}
-              </span>
-            </div>
-            <p className="mt-1 text-xs text-slate-500">{r.people} people (example)</p>
-          </div>
-        ))}
-      </div>
-      <p className="border-t border-slate-100 px-4 py-2 text-center text-[11px] text-slate-500">
-        Illustration with made-up example rooms. Not live data.
-      </p>
     </div>
   )
 }
@@ -136,8 +222,13 @@ export default function Landing({ onEnter }) {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-emerald-50 via-white to-slate-50 text-slate-900">
-      <header className="mx-auto flex max-w-6xl items-center justify-between px-4 py-4">
+    <div className="relative min-h-screen overflow-x-hidden bg-gradient-to-b from-emerald-50 via-white to-slate-50 text-slate-900">
+      <style>{ANIMATION_CSS}</style>
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-[640px] overflow-hidden" aria-hidden="true">
+        <div className="ceg-float absolute -left-24 top-24 h-72 w-72 rounded-full bg-emerald-300/30 blur-3xl" />
+        <div className="ceg-float-slow absolute -right-20 top-40 h-80 w-80 rounded-full bg-sky-300/30 blur-3xl" />
+      </div>
+      <header className="relative mx-auto flex max-w-6xl items-center justify-between px-4 py-4">
         <div className="flex items-center gap-2 font-bold tracking-tight">
           <span className="grid h-8 w-8 place-items-center rounded-lg bg-emerald-600 text-white">
             <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">
@@ -155,7 +246,7 @@ export default function Landing({ onEnter }) {
         </button>
       </header>
 
-      <main>
+      <main className="relative">
         <section className="mx-auto max-w-4xl px-4 pb-12 pt-10 text-center sm:pt-16">
           <span className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-white px-3 py-1 text-[11px] font-bold tracking-[0.18em] text-emerald-800">
             <span className="h-2 w-2 rounded-full bg-emerald-500" aria-hidden="true" />
@@ -190,12 +281,12 @@ export default function Landing({ onEnter }) {
           <PreviewMock />
         </section>
 
-        <section className="mx-auto max-w-6xl px-4 pb-16">
+        <Reveal><section className="mx-auto max-w-6xl px-4 pb-16">
           <p className="text-center text-xs font-bold tracking-[0.18em] text-slate-500">CHOOSE YOUR VIEW</p>
           <h2 className="mt-2 text-center font-serif text-3xl font-bold">Three screens, one system</h2>
           <div className="mt-8 grid gap-4 md:grid-cols-3">
             {FEATURES.map((f) => (
-              <article key={f.title} className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+              <article key={f.title} className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm transition duration-300 hover:-translate-y-1.5 hover:shadow-lg">
                 <span className="grid h-11 w-11 place-items-center rounded-xl bg-emerald-100 text-emerald-700">
                   <Icon>{f.icon}</Icon>
                 </span>
@@ -205,9 +296,9 @@ export default function Landing({ onEnter }) {
               </article>
             ))}
           </div>
-        </section>
+        </section></Reveal>
 
-        <section id="how-it-works" className="bg-slate-900 px-4 py-16 text-white">
+        <Reveal><section id="how-it-works" className="bg-slate-900 px-4 py-16 text-white">
           <div className="mx-auto max-w-5xl">
             <p className="text-center text-xs font-bold tracking-[0.18em] text-emerald-300">HOW IT WORKS</p>
             <h2 className="mt-2 text-center font-serif text-3xl font-bold">Sense, decide, explain</h2>
@@ -226,9 +317,9 @@ export default function Landing({ onEnter }) {
               Stage timing is configurable. Defaults: Warning after 10, Reduced after 15, Off after 20 empty minutes.
             </p>
           </div>
-        </section>
+        </section></Reveal>
 
-        <section className="mx-auto max-w-3xl px-4 py-16">
+        <Reveal><section className="mx-auto max-w-3xl px-4 py-16">
           <p className="text-center text-xs font-bold tracking-[0.18em] text-slate-500">GOT QUESTIONS?</p>
           <h2 className="mt-2 text-center font-serif text-3xl font-bold">Frequently asked questions</h2>
           <div className="mt-8 space-y-3">
@@ -236,9 +327,9 @@ export default function Landing({ onEnter }) {
               <Faq key={item.q} item={item} />
             ))}
           </div>
-        </section>
+        </section></Reveal>
 
-        <section className="px-4 pb-16">
+        <Reveal><section className="px-4 pb-16">
           <div className="mx-auto max-w-3xl rounded-2xl bg-emerald-600 px-6 py-10 text-center text-white">
             <h2 className="font-serif text-2xl font-bold sm:text-3xl">See it with a simulated campus</h2>
             <p className="mt-2 text-sm text-emerald-50">Pick a role, press play and watch rooms empty out.</p>
@@ -250,7 +341,7 @@ export default function Landing({ onEnter }) {
               Open the prototype
             </button>
           </div>
-        </section>
+        </section></Reveal>
       </main>
 
       <footer className="border-t border-slate-200 px-4 py-6 text-center text-xs text-slate-500">
