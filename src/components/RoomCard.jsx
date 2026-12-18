@@ -9,7 +9,7 @@ export default function RoomCard({ room }) {
         <div>
           <h3 className="text-base font-bold text-slate-900">Room {room.name}</h3>
           <p className="text-xs text-slate-500">
-            Building {room.building} · {room.type}
+            {room.buildingName} · {room.type}
           </p>
         </div>
         <StageBadge stage={room.stage} />

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import RoomCard from '../components/RoomCard.jsx'
-import { SPEED_OPTIONS, listRooms } from '../components/dataAdapter.js'
+import { listRooms } from '../components/dataAdapter.js'
 import { usePoll } from '../components/hooks.js'
 import { Card, InlineMessage, SimulatedBadge } from '../components/ui.jsx'
 
@@ -37,7 +37,7 @@ export default function OperatorDashboard({ clock, control }) {
         </button>
         <div className="flex items-center gap-1" role="group" aria-label="Simulation speed">
           <span className="mr-1 text-xs text-slate-500">Speed (sim min per second)</span>
-          {SPEED_OPTIONS.map((s) => (
+          {clock.allowedSpeeds.map((s) => (
             <button
               key={s}
               type="button"

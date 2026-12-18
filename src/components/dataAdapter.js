@@ -1,14 +1,14 @@
-// The ONLY file screens import data from. It isolates the return shapes of the
-// data service, so when Ferhat documents the real shapes only this file changes.
-//
-// Right now it reads the temporary mock. When src/services/dataService.js lands:
-//   1. change the import below to '../services/dataService.js'
-//   2. delete src/components/_mock/
-import * as svc from './_mock/mockDataService.js'
+// The ONLY file screens import data from. It isolates the return shapes of
+// src/services/dataService.js, so if the service changes only this file changes.
+import * as svc from '../services/dataService.js'
 
-export const STAY_OPTIONS = [15, 30, 60, 120]
-export const SPEED_OPTIONS = [1, 5, 15, 30]
-export const BUILDINGS = ['A', 'B', 'C']
+export const STAY_OPTIONS = [15, 30, 60, 120] // must match the service's allowed list
+
+const fmtClock = (total) => {
+  const m = ((Math.floor(total) % 1440) + 1440) % 1440
+  return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
+}
+const stayEnd = (s) => (s ? fmtClock(s.startedAt + s.minutes) : null)
 
 // Every function returns { ok: true, data } or { ok: false, error } so screens
 // can show errors inside the page (no browser dialogs, no thrown errors in UI).
@@ -20,14 +20,39 @@ async function wrap(fn) {
   }
 }
 
-export const listRooms = () => wrap(() => svc.getRooms())
-export const getRoom = (id) => wrap(() => svc.getRooms().find((r) => r.id === id))
-export const getClock = () => svc.getSimulation() // { time, running, speed }  [shape to confirm with Ferhat]
+const toRoom = (r) => ({
+  id: r.id,
+  name: r.name,
+  building: r.building,
+  buildingName: r.buildingName,
+  floor: r.floor,
+  capacity: r.capacity,
+  type: r.type,
+  people: r.occupancy.people,
+  wifiPeople: Math.round(r.occupancy.wifiEstimatedPeople),
+  source: r.occupancy.source,
+  mismatch: r.occupancy.mismatch,
+  stage: r.stage,
+  minutesToNextStage: r.minutesToNextStage,
+  stayUntil: stayEnd(r.activeStay),
+  scheduleKind: r.scheduleNow?.kind ?? null,
+  totalKw: r.totalKw,
+  devices: r.devices.map((d) => ({ type: d.type, state: d.state, currentKw: d.currentKw })),
+})
+
+export const listRooms = () => wrap(() => svc.getRooms().map(toRoom))
+export const listBuildings = () => svc.getBuildings() // [{ id, name }]
+export const getClock = () => svc.getSimulationState() // { time, running, speed, allowedSpeeds, dayType }
 export const setSim = (opts) => wrap(() => svc.setSimulation(opts))
 export const tick = (minutes) => wrap(() => svc.advanceSimulation(minutes))
-export const stay = (roomId, minutes, role) => wrap(() => svc.requestStay({ roomId, minutes, role }))
+export const stay = (roomId, minutes, role) =>
+  wrap(() => {
+    const room = svc.requestStay({ roomId, minutes, role })
+    return { until: stayEnd(room.activeStay) }
+  })
 export const listAlerts = () => wrap(() => svc.scoreAnomalies())
 export const ack = (id, role) => wrap(() => svc.acknowledgeAnomaly({ id, role }))
 export const explain = (id) => wrap(() => svc.explainAnomaly(id)) // { text, source: 'local-model' | 'template' }
 export const searchRooms = (breakMinutes, fromBuildingId) => wrap(() => svc.findRooms({ breakMinutes, fromBuildingId }))
-export const impact = (scenario) => wrap(() => svc.getImpact({ scenario }))
+export const impact = (scenario) => wrap(() => svc.getImpact({ scenario })) // scenario: 'normal' | 'exam-week' (optional)
+export const assumptions = () => svc.getAssumptions() // { values, labels }

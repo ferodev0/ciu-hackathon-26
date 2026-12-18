@@ -64,7 +64,7 @@ export default function AlertItem({ alert, role, onChanged }) {
       </div>
 
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-        <p className="text-xs font-medium text-slate-600">{alert.notified ? 'Facilities notified (simulated)' : 'Not notified'}</p>
+        <p className="text-xs font-medium text-slate-600">{alert.notified || 'Not notified'}</p>
         {open && (
           <button
             type="button"

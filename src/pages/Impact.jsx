@@ -3,13 +3,6 @@ import { impact } from '../components/dataAdapter.js'
 import { usePoll } from '../components/hooks.js'
 import { Card, EstimateTag, InlineMessage, SimulatedBadge } from '../components/ui.jsx'
 
-const loadBoth = async () => {
-  const [a, b] = await Promise.all([impact('A'), impact('B')])
-  if (!a.ok) return a
-  if (!b.ok) return b
-  return { ok: true, data: { A: a.data, B: b.data } }
-}
-
 function Row({ label, without, withSys, unit }) {
   return (
     <tr className="border-t border-slate-100">
@@ -54,7 +47,7 @@ function CopyLine({ title, text }) {
 }
 
 export default function Impact() {
-  const { data, error } = usePoll(loadBoth, [], 5000)
+  const { data, error } = usePoll(() => impact(), [], 5000)
 
   if (!data) {
     return (
@@ -65,16 +58,7 @@ export default function Impact() {
     )
   }
 
-  const A = data.A
-  const B = data.B
-  const as = A.assumptions
-  const k = A.kwh
-  const pctSaved = Math.round((k.saved / k.without) * 100)
-
-  const lineA = `A (${A.studentMinutes.break}-minute break): the student reaches a suitable room in about ${A.studentMinutes.with} min instead of ${A.studentMinutes.without} min (estimate, simulated).`
-  const lineB = `B (${B.studentMinutes.break}-minute break, same budget): only rooms within a ${Math.floor(B.studentMinutes.break / 2)}-minute walk qualify, so the list is shorter, but the best room is still about ${B.studentMinutes.with} min away instead of ${B.studentMinutes.without} min (estimate, simulated).`
-  const lineStudent = `Student benefit: about ${A.studentMinutes.without - A.studentMinutes.with} minutes saved per search on a ${A.studentMinutes.break}-minute break (estimate).`
-  const lineEnv = `Environmental benefit: about ${k.saved} kWh and ${A.co2eKg} kg CO2e saved per simulated day, about ${pctSaved}% of the baseline, after subtracting the AI server's assumed power (estimate).`
+  const { without, with: withSys, savings, summaryTexts: t } = data
 
   return (
     <main className="mx-auto w-full max-w-5xl space-y-4 px-4 py-4">
@@ -82,6 +66,7 @@ export default function Impact() {
         <h1 className="text-xl font-bold text-slate-900">Impact: with vs without the system</h1>
         <SimulatedBadge>SIMULATED · all numbers are estimates</SimulatedBadge>
       </header>
+      <p className="text-sm text-slate-600">Day type: {data.scenario}, open about {data.openHours} hours.</p>
 
       <div className="grid gap-4 md:grid-cols-2">
         <Card>
@@ -95,14 +80,17 @@ export default function Impact() {
               </tr>
             </thead>
             <tbody>
-              <Row label="Electricity per day" without={k.without} withSys={k.with} unit="kWh" />
+              <Row label="Electricity per day" without={without.kwhPerDay} withSys={withSys.kwhPerDay} unit="kWh" />
+              <Row label="CO2e per day" without={without.co2eKgPerDay} withSys={withSys.co2eKgPerDay} unit="kg" />
             </tbody>
           </table>
           <p className="mt-3 text-2xl font-bold text-emerald-700">
-            {k.saved} kWh saved <span className="text-base font-semibold">≈ {A.co2eKg} kg CO2e</span>
+            {savings.kwhPerDay} kWh saved ({savings.percent}%) <span className="text-base font-semibold">≈ {savings.co2eKgPerDay} kg CO2e</span>
             <EstimateTag />
           </p>
-          <p className="text-xs text-slate-500">Net of the AI server's assumed {as.aiServerKwhPerDay} kWh per day.</p>
+          <p className="text-xs text-slate-500">
+            Net of the local AI server ({withSys.aiServerKwhPerDay} kWh per day). {data.aiServerNote}
+          </p>
         </Card>
 
         <Card>
@@ -116,11 +104,11 @@ export default function Impact() {
               </tr>
             </thead>
             <tbody>
-              <Row label={`A: ${A.studentMinutes.break}-minute break`} without={A.studentMinutes.without} withSys={A.studentMinutes.with} unit="min" />
-              <Row label={`B: ${B.studentMinutes.break}-minute break`} without={B.studentMinutes.without} withSys={B.studentMinutes.with} unit="min" />
+              <Row label="A: 15-minute break" without={without.studentMinutes} withSys={withSys.studentMinutes} unit="min" />
             </tbody>
           </table>
-          <p className="mt-3 text-xs text-slate-500">
+          <p className="mt-3 text-sm font-semibold text-slate-800">{t.scenarioB}</p>
+          <p className="mt-2 text-xs text-slate-500">
             Without: visiting rooms in a fixed building order until one has a free seat. With: walking time to the top Student Finder result.
           </p>
         </Card>
@@ -129,10 +117,10 @@ export default function Impact() {
       <Card className="space-y-3">
         <h2 className="text-sm font-bold text-slate-900">Short texts for the Project Summary form</h2>
         <div className="grid gap-3 md:grid-cols-2">
-          <CopyLine title="Scenario A" text={lineA} />
-          <CopyLine title="Scenario B" text={lineB} />
-          <CopyLine title="Student benefit" text={lineStudent} />
-          <CopyLine title="Environmental benefit" text={lineEnv} />
+          <CopyLine title="Scenario A" text={t.scenarioA} />
+          <CopyLine title="Scenario B" text={t.scenarioB} />
+          <CopyLine title="Student benefit" text={t.studentBenefit} />
+          <CopyLine title="Environmental benefit" text={t.environmentalBenefit} />
         </div>
       </Card>
 
@@ -140,13 +128,11 @@ export default function Impact() {
         <h2 className="text-sm font-bold text-slate-900">Assumptions</h2>
         <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-slate-700">
           <li>Without the system, devices in open rooms stay on for the whole open window.</li>
-          <li>
-            Staged control: warn after {as.warnMinutes} min empty, reduce after {as.reduceMinutes}, off after {as.offMinutes}. A class or a Stay blocks it.
-          </li>
-          <li>About {as.devicesPerPerson} Wi-Fi devices per person. A difference of more than {as.mismatchThreshold} people is flagged.</li>
-          <li>Emission factor: {as.emissionFactorKgPerKwh} kg CO2e per kWh (assumed).</li>
-          <li>AI server power: {as.aiServerKwhPerDay} kWh per day (assumed). We assume it runs on the campus's own renewable energy; this is an assumption, not verified.</li>
-          <li>{as.walkRule}.</li>
+          {data.assumptions.map((a) => (
+            <li key={a.key}>
+              <span className="font-medium">{a.label}:</span> {a.value}
+            </li>
+          ))}
           <li>Limitation: sensors, smart plugs and projector commands are simulated. Real rooms need device-specific control.</li>
         </ul>
       </Card>

@@ -1,5 +1,7 @@
 import { useState } from 'react'
-import { BUILDINGS, searchRooms } from '../components/dataAdapter.js'
+import { listBuildings, searchRooms } from '../components/dataAdapter.js'
+
+const BUILDINGS = listBuildings()
 import { usePoll } from '../components/hooks.js'
 import { Card, InlineMessage, PhoneColumn, SimulatedBadge } from '../components/ui.jsx'
 
@@ -11,7 +13,7 @@ const PRESETS = [
 export default function StudentFinder() {
   const [minutes, setMinutes] = useState(15)
   const [text, setText] = useState('15')
-  const [building, setBuilding] = useState('A')
+  const [building, setBuilding] = useState(BUILDINGS[0].id)
   const [formError, setFormError] = useState('')
 
   const { data: rooms, error } = usePoll(() => searchRooms(minutes, building), [minutes, building], 2000)
@@ -76,8 +78,8 @@ export default function StudentFinder() {
               className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base text-slate-900"
             >
               {BUILDINGS.map((b) => (
-                <option key={b} value={b}>
-                  Building {b}
+                <option key={b.id} value={b.id}>
+                  {b.name}
                 </option>
               ))}
             </select>
@@ -111,7 +113,7 @@ export default function StudentFinder() {
                     {i === 0 && <span className="mr-2 rounded bg-emerald-100 px-1.5 py-0.5 text-xs font-bold text-emerald-800">Best</span>}
                     Room {r.name}
                   </p>
-                  <p className="text-sm text-slate-600">Building {r.building}</p>
+                  <p className="text-sm text-slate-600">{r.buildingName}, floor {r.floor}</p>
                 </div>
                 <div className="text-right">
                   <p className="text-lg font-bold text-emerald-700">{r.walkMinutes} min</p>

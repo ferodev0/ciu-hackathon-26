@@ -11,9 +11,10 @@ const MESSAGES = {
 }
 
 export default function RoomPanel({ role }) {
-  const [roomId, setRoomId] = useState('a101')
+  const [picked, setRoomId] = useState('')
   const [notice, setNotice] = useState(null)
   const { data: rooms, error } = usePoll(listRooms, [], 1000)
+  const roomId = picked || rooms?.[0]?.id || ''
   const room = rooms?.find((r) => r.id === roomId)
 
   const onStay = async (minutes) => {
@@ -42,7 +43,7 @@ export default function RoomPanel({ role }) {
         >
           {(rooms ?? []).map((r) => (
             <option key={r.id} value={r.id}>
-              {r.name} (Building {r.building})
+              {r.name} ({r.buildingName})
             </option>
           ))}
         </select>
