@@ -37,7 +37,7 @@ const toRoom = (r) => ({
   stayUntil: stayEnd(r.activeStay),
   scheduleKind: r.scheduleNow?.kind ?? null,
   totalKw: r.totalKw,
-  devices: r.devices.map((d) => ({ type: d.type, state: d.state, currentKw: d.currentKw })),
+  devices: r.devices.map((d) => ({ id: d.id, type: d.type, state: d.state, currentKw: d.currentKw })),
 })
 
 export const listRooms = () => wrap(() => svc.getRooms().map(toRoom))

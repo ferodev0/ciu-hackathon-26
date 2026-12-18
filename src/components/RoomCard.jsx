@@ -27,7 +27,7 @@ export default function RoomCard({ room }) {
 
       <ul className="mt-3 space-y-1 text-xs text-slate-600">
         {room.devices.map((d) => (
-          <li key={d.type} className="flex justify-between">
+          <li key={d.id} className="flex justify-between">
             <span>
               {DEVICE_LABEL[d.type] ?? d.type} <span className="text-slate-400">({d.state})</span>
             </span>
