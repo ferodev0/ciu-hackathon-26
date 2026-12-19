@@ -75,19 +75,19 @@ function SimulatedCrisisWidget() {
         <section
           role="alert"
           aria-live="assertive"
-          className="w-[26rem] max-w-full rounded-2xl border border-red-500/40 bg-slate-900 p-4 text-slate-100 shadow-2xl shadow-black/60 ring-1 ring-red-500/20 sm:p-5"
+          className="w-[26rem] max-w-full rounded-2xl border border-red-300 bg-white dark:border-red-500/40 dark:bg-slate-900 p-4 dark:text-slate-100 shadow-2xl dark:shadow-black/60 ring-1 ring-red-100 dark:ring-red-500/20 sm:p-5"
         >
           <div className="flex items-start justify-between gap-3">
             <div>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-red-500/15 px-2.5 py-0.5 text-[11px] font-bold tracking-wide text-red-300 uppercase ring-1 ring-red-500/30">
-                <span className="h-1.5 w-1.5 rounded-full bg-red-400" aria-hidden="true" />
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-red-100 dark:bg-red-500/15 px-2.5 py-0.5 text-[11px] font-bold tracking-wide text-red-800 uppercase dark:text-red-300 dark:uppercase dark:ring-1 dark:ring-red-500/30">
+                <span className="h-1.5 w-1.5 rounded-full bg-red-600 dark:bg-red-400" aria-hidden="true" />
                 Simulated alert · AI detected
               </span>
-              <h2 className="mt-2 text-base font-bold leading-snug text-slate-50">
+              <h2 className="mt-2 text-base font-bold leading-snug text-slate-900 dark:text-slate-50">
                 {crisis.headline || crisis.label}
               </h2>
-              <p className="mt-0.5 text-xs text-slate-400">
-                Room <span className="font-semibold text-slate-200">{crisis.roomName}</span> ·{' '}
+              <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
+                Room <span className="font-semibold text-slate-800 dark:text-slate-200">{crisis.roomName}</span> ·{' '}
                 {crisis.buildingName} · {crisis.triggeredAt}
               </p>
             </div>
@@ -95,24 +95,24 @@ function SimulatedCrisisWidget() {
               type="button"
               onClick={() => setExpanded(false)}
               aria-label="Minimize alert"
-              className="rounded-lg px-2 py-1 text-base leading-none font-semibold text-slate-400 hover:bg-slate-800 hover:text-slate-100"
+              className="rounded-lg px-2 py-1 text-base leading-none font-semibold text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-100"
             >
               ×
             </button>
           </div>
 
           {before && after && (
-            <div className="mt-3 rounded-xl border border-slate-800 bg-slate-950/70 p-3">
-              <p className="text-[11px] font-semibold tracking-wide text-slate-400 uppercase">
+            <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-950/70 p-3">
+              <p className="text-[11px] font-semibold tracking-wide text-slate-500 dark:text-slate-400 uppercase">
                 Live simulated reading change
               </p>
               <dl className="mt-1.5 grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
                 <div>
-                  <dt className="text-slate-400">Power draw</dt>
-                  <dd className="mt-0.5 font-bold tabular-nums text-slate-100">
+                  <dt className="text-slate-500 dark:text-slate-400">Power draw</dt>
+                  <dd className="mt-0.5 font-bold tabular-nums text-slate-900 dark:text-slate-100">
                     {before.totalKw.toFixed(2)} → {after.totalKw.toFixed(2)} kW
                     {powerDelta > 0 && (
-                      <span className="ml-1 font-semibold text-red-400">
+                      <span className="ml-1 font-semibold text-red-700 dark:text-red-400">
                         (+{powerDelta.toFixed(2)})
                       </span>
                     )}
@@ -120,23 +120,23 @@ function SimulatedCrisisWidget() {
                 </div>
                 {isMismatch ? (
                   <div>
-                    <dt className="text-slate-400">Sensor counts</dt>
-                    <dd className="mt-0.5 font-bold tabular-nums text-amber-300">
+                    <dt className="text-slate-500 dark:text-slate-400">Sensor counts</dt>
+                    <dd className="mt-0.5 font-bold tabular-nums text-amber-800 dark:text-amber-300">
                       Door: {after.doorCount} · Wi-Fi: ~{Math.round(after.wifiEstimatedPeople)}
                     </dd>
                   </div>
                 ) : (
                   <div>
-                    <dt className="text-slate-400">Occupancy</dt>
-                    <dd className="mt-0.5 font-bold tabular-nums text-slate-100">
+                    <dt className="text-slate-500 dark:text-slate-400">Occupancy</dt>
+                    <dd className="mt-0.5 font-bold tabular-nums text-slate-900 dark:text-slate-100">
                       {after.doorCount} people · empty {after.emptyMinutes} min
                     </dd>
                   </div>
                 )}
               </dl>
               {crisis.affectedDevices?.length > 0 && (
-                <p className="mt-2 border-t border-slate-800 pt-2 text-xs text-slate-300">
-                  <span className="font-semibold text-slate-100">Stuck on:</span>{' '}
+                <p className="mt-2 border-t border-slate-200 dark:border-slate-800 pt-2 text-xs text-slate-600 dark:text-slate-300">
+                  <span className="font-semibold text-slate-700 dark:text-slate-100">Stuck on:</span>{' '}
                   {crisis.affectedDevices
                     .map((d) => `${d.name} (${d.currentKw.toFixed(2)} kW)`)
                     .join(', ')}
@@ -149,47 +149,47 @@ function SimulatedCrisisWidget() {
             <div className="mt-3 space-y-3">
               <div>
                 <div className="flex items-center justify-between gap-2">
-                  <p className="text-xs font-semibold text-slate-200">AI explanation</p>
+                  <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">AI explanation</p>
                   <span
                     className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
                       shownSource === 'local-model'
-                        ? 'bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/30'
-                        : 'bg-slate-800 text-slate-300 ring-1 ring-slate-700'
+                        ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300 dark:ring-1 dark:ring-emerald-500/30'
+                        : 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:ring-1 dark:ring-slate-700'
                     }`}
                   >
                     {loadingExplain ? 'Thinking…' : SOURCE_LABEL[shownSource] || shownSource}
                   </span>
                 </div>
-                <div className="mt-1.5 rounded-xl border border-red-500/25 bg-red-950/30 p-3">
+                <div className="mt-1.5 rounded-xl border border-red-200 bg-red-50/60 dark:border-red-500/25 dark:bg-red-950/30 p-3">
                   {loadingExplain ? (
-                    <p className="text-sm text-slate-300">
+                    <p className="text-sm text-slate-600 dark:text-slate-300">
                       Writing a plain-English summary with the local AI model…
                     </p>
                   ) : (
-                    <p className="text-sm leading-relaxed text-slate-100">{shownText}</p>
+                    <p className="text-sm leading-relaxed text-slate-800 dark:text-slate-100">{shownText}</p>
                   )}
                 </div>
               </div>
 
               {crisis.recommendedAction && (
-                <p className="text-xs leading-relaxed text-slate-300">
-                  <span className="font-semibold text-slate-100">What to do:</span>{' '}
+                <p className="text-xs leading-relaxed text-slate-700 dark:text-slate-300">
+                  <span className="font-semibold text-slate-900 dark:text-slate-100">What to do:</span>{' '}
                   {crisis.recommendedAction}
                 </p>
               )}
 
               {confidence && (
                 <div className="space-y-1">
-                  <div className="flex items-center justify-between text-[11px] text-slate-300">
+                  <div className="flex items-center justify-between text-[11px] text-slate-600 dark:text-slate-300">
                     <span className="font-medium">
                       {confidence.text}{' '}
                       <span className="text-slate-400">(Isolation Forest)</span>
                     </span>
-                    <span className="font-medium text-emerald-400">
+                    <span className="font-medium text-emerald-700 dark:text-emerald-400">
                       Facilities notified (simulated)
                     </span>
                   </div>
-                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
                     <div
                       className="h-full rounded-full bg-red-500 transition-all"
                       style={{ width: `${Math.min(100, Math.max(0, confidence.pct))}%` }}
@@ -198,32 +198,32 @@ function SimulatedCrisisWidget() {
                 </div>
               )}
 
-              <p className="text-[11px] text-slate-400">
-                This room is now updated on the <span className="font-medium text-slate-200">Operator dashboard</span>{' '}
-                and logged in <span className="font-medium text-slate-200">Alerts</span>.
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                This room is now updated on the <span className="font-medium dark:font-medium dark:text-slate-200">Operator dashboard</span>{' '}
+                and logged in <span className="font-medium dark:font-medium dark:text-slate-200">Alerts</span>.
               </p>
             </div>
           ) : (
-            <p className="mt-3 text-sm text-slate-300">
+            <p className="mt-3 text-sm text-slate-600 dark:text-slate-300">
               No anomaly was flagged for this room right now.
             </p>
           )}
 
-          {error && <p className="mt-2 text-xs font-medium text-red-400">{error}</p>}
+          {error && <p className="mt-2 text-xs font-medium text-red-700 dark:text-red-400">{error}</p>}
 
           <div className="mt-4 flex items-center gap-2">
             <button
               type="button"
               onClick={runCrisis}
               disabled={loadingExplain}
-              className="flex-1 rounded-lg border border-amber-500/40 bg-amber-500/15 px-3 py-2 text-xs font-semibold text-amber-200 hover:bg-amber-500/25 disabled:opacity-50"
+              className="flex-1 rounded-lg border border-amber-300 bg-amber-50 dark:border-amber-500/40 dark:bg-amber-500/15 px-3 py-2 text-xs font-semibold text-amber-900 hover:bg-amber-100 dark:text-amber-200 dark:hover:bg-amber-500/25 disabled:opacity-50"
             >
               Try another crisis
             </button>
             <button
               type="button"
               onClick={onClear}
-              className="flex-1 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-500"
+              className="flex-1 rounded-lg bg-slate-900 dark:bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-800 dark:hover:bg-emerald-500"
             >
               Resolve &amp; reset
             </button>
@@ -323,17 +323,17 @@ function AskCampusAIWidget({ role }) {
       {open && (
         <section
           aria-label="Ask Campus AI assistant"
-          className="w-[24rem] max-w-full rounded-2xl border border-emerald-500/35 bg-slate-900 p-4 text-slate-100 shadow-2xl shadow-black/60 ring-1 ring-emerald-500/15"
+          className="w-[24rem] max-w-full rounded-2xl border border-emerald-200 bg-white dark:border-emerald-500/35 dark:bg-slate-900 p-4 dark:text-slate-100 shadow-2xl dark:shadow-black/60 ring-1 ring-emerald-100 dark:ring-emerald-500/15"
         >
           <div className="flex items-start justify-between gap-2">
             <div>
               <div className="flex items-center gap-1.5">
-                <h2 className="text-sm font-bold text-slate-50">Ask Campus AI</h2>
-                <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-300 ring-1 ring-emerald-500/30">
+                <h2 className="text-sm font-bold text-slate-900 dark:text-slate-50">Ask Campus AI</h2>
+                <span className="rounded-full bg-emerald-50 dark:bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-800 dark:text-emerald-300 ring-1 ring-emerald-200 dark:ring-emerald-500/30">
                   Local · Private
                 </span>
               </div>
-              <p className="mt-0.5 text-[11px] text-slate-400">
+              <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
                 {promptGroup === 'staff'
                   ? 'Ask about alerts, power usage, rooms, or savings.'
                   : promptGroup === 'student'
@@ -345,7 +345,7 @@ function AskCampusAIWidget({ role }) {
               type="button"
               onClick={() => setOpen(false)}
               aria-label="Close assistant"
-              className="rounded-lg px-2 py-1 text-base leading-none font-semibold text-slate-400 hover:bg-slate-800 hover:text-slate-100"
+              className="rounded-lg px-2 py-1 text-base leading-none font-semibold text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-100"
             >
               ×
             </button>
@@ -358,7 +358,7 @@ function AskCampusAIWidget({ role }) {
                 type="button"
                 disabled={loading}
                 onClick={() => submitQuestion(p)}
-                className="rounded-lg border border-slate-700 bg-slate-950/70 px-2.5 py-1 text-left text-[11px] font-medium text-slate-200 hover:border-emerald-500/50 hover:bg-emerald-500/10 hover:text-emerald-200 disabled:opacity-50"
+                className="rounded-lg border border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-950/70 px-2.5 py-1 text-left text-[11px] font-medium text-slate-700 hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-900 dark:text-slate-200 dark:hover:border-emerald-500/50 dark:hover:bg-emerald-500/10 dark:hover:text-emerald-200 disabled:opacity-50"
               >
                 {p}
               </button>
@@ -378,54 +378,54 @@ function AskCampusAIWidget({ role }) {
                     ? 'e.g. Best room for a 15-min break?'
                     : 'e.g. How does staged shutoff work?'
               }
-              className="min-w-0 flex-1 rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 sm:text-sm"
+              className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-950 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 sm:text-sm"
             />
             <button
               type="submit"
               disabled={loading}
-              className="shrink-0 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-500 disabled:opacity-50 sm:text-sm"
+              className="shrink-0 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-700 dark:hover:bg-emerald-500 disabled:opacity-50 sm:text-sm"
             >
               {loading ? '…' : 'Ask'}
             </button>
           </form>
 
-          {error && <p className="mt-2 text-xs font-medium text-red-400">{error}</p>}
+          {error && <p className="mt-2 text-xs font-medium text-red-700 dark:text-red-400">{error}</p>}
 
           {loading && (
-            <div className="mt-3 rounded-xl border border-slate-800 bg-slate-950/70 p-3 text-xs text-slate-300">
+            <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-950/70 p-3 text-xs text-slate-600 dark:text-slate-300">
               Checking live simulated data and phrasing with local AI…
             </div>
           )}
 
           {!loading && reply && (
-            <div className="mt-3 space-y-2 rounded-xl border border-emerald-500/30 bg-emerald-950/30 p-3">
+            <div className="mt-3 space-y-2 rounded-xl border border-emerald-200 bg-emerald-50/50 dark:border-emerald-500/30 dark:bg-emerald-950/30 p-3">
               <div className="flex items-center justify-between gap-2">
-                <span className="truncate text-[11px] font-semibold text-slate-300">
+                <span className="truncate text-[11px] font-semibold text-slate-600 dark:text-slate-300">
                   “{reply.question}”
                 </span>
                 <span
                   className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
                     reply.source === 'local-model'
-                      ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-500/30'
-                      : 'bg-slate-800 text-slate-300 ring-1 ring-slate-700'
+                      ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300 dark:ring-1 dark:ring-emerald-500/30'
+                      : 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:ring-1 dark:ring-slate-700'
                   }`}
                 >
                   {SOURCE_LABEL[reply.source] || reply.source}
                 </span>
               </div>
-              <p className="text-sm leading-relaxed text-slate-100">{reply.text}</p>
+              <p className="text-sm leading-relaxed text-slate-800 dark:text-slate-100">{reply.text}</p>
               {reply.items?.length > 0 && (
-                <ul className="space-y-1.5 border-t border-emerald-500/20 pt-2">
+                <ul className="space-y-1.5 border-t border-emerald-200/70 dark:border-emerald-500/20 pt-2">
                   {reply.items.map((item) => (
                     <li
                       key={`${item.title}-${item.badge}`}
-                      className="flex items-center justify-between gap-2 rounded-lg bg-slate-950/80 px-2.5 py-1.5 text-xs ring-1 ring-slate-800"
+                      className="flex items-center justify-between gap-2 rounded-lg bg-white dark:bg-slate-950/80 px-2.5 py-1.5 text-xs ring-1 ring-slate-200/70 dark:ring-slate-800"
                     >
                       <div className="min-w-0">
-                        <p className="truncate font-bold text-slate-100">{item.title}</p>
-                        <p className="truncate text-[11px] text-slate-400">{item.subtitle}</p>
+                        <p className="truncate font-bold text-slate-900 dark:text-slate-100">{item.title}</p>
+                        <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">{item.subtitle}</p>
                       </div>
-                      <span className="shrink-0 rounded-md bg-slate-800 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-emerald-300">
+                      <span className="shrink-0 rounded-md bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-slate-700 dark:text-emerald-300">
                         {item.badge}
                       </span>
                     </li>
