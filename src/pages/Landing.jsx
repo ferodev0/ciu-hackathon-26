@@ -104,7 +104,8 @@ function Faq({ item }) {
 // Like a lamp dimming: Normal bright yellow, Warning amber (flickers), Reduced dim brown, Off dark with an outline
 const BUILDING_THEME = {
   dark: {
-    windows: ['#fde047', '#f59e0b', '#a86a0c', '#020617'],
+    glow: true,
+    windows: ['#fde047', '#f59e0b', '#8a5a0c', '#020617'],
     strokes: ['none', 'none', 'none', '#64748b'],
     left: '#1e293b',
     right: '#172033',
@@ -195,6 +196,15 @@ function IsoBuilding() {
         onFocus={start}
         onBlur={stop}
       >
+        <defs>
+          <filter id="ceg-glow" x="-60%" y="-60%" width="220%" height="220%">
+            <feGaussianBlur stdDeviation="2.6" result="blur" />
+            <feMerge>
+              <feMergeNode in="blur" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
+        </defs>
         <ellipse cx="200" cy="372" rx="140" ry="14" fill="#000000" opacity={C.shadow} />
         {FLOORS.map((f, i) => {
           const stage = Math.max(0, Math.min(3, t - (3 - i) * 2))
@@ -211,6 +221,7 @@ function IsoBuilding() {
                   stroke={C.strokes[stage]}
                   strokeWidth={C.strokes[stage] === 'none' ? '0' : '0.9'}
                   opacity={stage === 1 && t % 2 ? 0.85 : 1}
+                  filter={C.glow && stage === 0 ? 'url(#ceg-glow)' : undefined}
                   style={{ transition: 'fill .5s, opacity .5s' }}
                 />
               ))}
