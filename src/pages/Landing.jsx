@@ -1,71 +1,21 @@
 import { useEffect, useRef, useState } from 'react'
 import { SimulatedBadge } from '../components/ui.jsx'
 import ThemeToggle from '../components/ThemeToggle.jsx'
+import LangToggle from '../components/LangToggle.jsx'
 import { useTheme } from '../components/theme.js'
+import { useLang } from '../components/i18n.js'
 
 // Landing page shown before the role gate. Layout style inspired by modern SaaS
 // landing pages; all text, icons and mock screens here are original.
 // Usage: <Landing onEnter={() => ...} />  (onEnter opens the app / role gate)
 
-const FEATURES = [
-  {
-    title: 'Staged control',
-    tag: 'OPERATORS',
-    text: 'When a room empties, devices step down in stages: Warning, Reduced, then Off. No one is cut off without notice.',
-    icon: (
-      <path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z" strokeLinejoin="round" />
-    ),
-  },
-  {
-    title: 'Student finder',
-    tag: 'STUDENTS',
-    text: 'Tell us how long you have. We list reachable rooms with free seats and say why each one was picked.',
-    icon: (
-      <>
-        <circle cx="11" cy="11" r="7" />
-        <path d="m20 20-3.5-3.5" strokeLinecap="round" />
-      </>
-    ),
-  },
-  {
-    title: 'Impact view',
-    tag: 'STAFF',
-    text: 'Compare a day with and without the system. Every figure is an estimate and the assumptions are listed.',
-    icon: (
-      <>
-        <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" strokeLinecap="round" />
-      </>
-    ),
-  },
-]
-
-const STEPS = [
-  { n: '1', title: 'Sense', text: 'Simulated occupancy and Wi-Fi signals estimate who is in each room.' },
-  { n: '2', title: 'Decide', text: 'Empty rooms move through Warning, Reduced and Off. A Stay button holds a room for people still working.' },
-  { n: '3', title: 'Explain', text: 'Unusual energy use raises an alert with a plain-language reason for staff to acknowledge.' },
-]
-
-const FAQ = [
-  {
-    q: 'Is this connected to real buildings?',
-    a: 'No. Campus Energy Guard is a hackathon prototype. The clock, rooms, occupancy, devices and alerts are all simulated, and every screen that shows them says so.',
-  },
-  {
-    q: 'Where does the data live?',
-    a: 'In your browser (localStorage). There is no server and no account. Sign-in only picks a simulated role: student or staff.',
-  },
-  {
-    q: 'Are the savings numbers real?',
-    a: 'They are estimates computed from listed assumptions, such as the emission factor and the AI server power. They are not measurements.',
-  },
-  {
-    q: 'What does the AI part do?',
-    a: 'It explains alerts in plain language. If a local model is running it is used, otherwise a built-in template writes the text. The source is shown next to each explanation.',
-  },
-  {
-    q: 'What if someone is still in a room?',
-    a: 'Anyone can press Stay for 15 to 120 minutes. The room keeps its devices on until that time passes.',
-  },
+const FEATURE_ICONS = [
+  <path key="f1" d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z" strokeLinejoin="round" />,
+  <>
+    <circle cx="11" cy="11" r="7" />
+    <path d="m20 20-3.5-3.5" strokeLinecap="round" />
+  </>,
+  <path key="f3" d="M4 20V10M10 20V4M16 20v-7M22 20H2" strokeLinecap="round" />,
 ]
 
 const SAMPLE_STAGES = [
@@ -76,10 +26,10 @@ const SAMPLE_STAGES = [
 ]
 // Made-up example rooms. offset shifts where each room is in the looping demo.
 const SAMPLE_ROOMS = [
-  { name: 'Room A', offset: 0 },
-  { name: 'Room B', offset: 1 },
-  { name: 'Room C', offset: 2 },
-  { name: 'Room D', offset: 3 },
+  { name: 'A', offset: 0 },
+  { name: 'B', offset: 1 },
+  { name: 'C', offset: 2 },
+  { name: 'D', offset: 3 },
 ]
 
 const ANIMATION_CSS = `
@@ -206,6 +156,7 @@ const FLOORS = buildingFloors()
 // down floor by floor; leaving resets it.
 function IsoBuilding() {
   const { theme } = useTheme()
+  const { t: tr } = useLang()
   const C = BUILDING_THEME[theme === 'light' ? 'light' : 'dark']
   const reduce =
     typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -236,7 +187,7 @@ function IsoBuilding() {
       <svg
         viewBox="0 0 400 380"
         role="img"
-        aria-label="Illustration of a four-floor building whose floors dim and switch off one by one"
+        aria-label={tr('land.buildingAria')}
         className="w-full cursor-pointer rounded-xl focus-visible:outline-2 focus-visible:outline-emerald-500"
         tabIndex={0}
         onPointerEnter={start}
@@ -275,18 +226,19 @@ function IsoBuilding() {
               style={{ background: C.windows[i] }}
               aria-hidden="true"
             />
-            {n}
+            {tr(`stage.${n}`)}
           </span>
         ))}
       </figcaption>
       <p className="mt-1 text-center text-xs text-slate-500">
-        {hover ? 'Nobody inside: floors power down one by one…' : 'Hover over the building to leave it empty'}
+        {hover ? tr('land.hoverActive') : tr('land.hoverIdle')}
       </p>
     </figure>
   )
 }
 
 function PreviewMock() {
+  const { t } = useLang()
   const [tick, setTick] = useState(0)
   const [tilt, setTilt] = useState({ x: 8, y: -8 })
 
@@ -318,7 +270,7 @@ function PreviewMock() {
           <span className="h-3 w-3 rounded-full bg-red-400 dark:bg-red-400/90" aria-hidden="true" />
           <span className="h-3 w-3 rounded-full bg-amber-400 dark:bg-amber-400/90" aria-hidden="true" />
           <span className="h-3 w-3 rounded-full bg-emerald-400 dark:bg-emerald-400/90" aria-hidden="true" />
-          <span className="mx-auto text-xs text-slate-500 dark:text-slate-400">Operator dashboard (preview)</span>
+          <span className="mx-auto text-xs text-slate-500 dark:text-slate-400">{t('land.previewTitle')}</span>
           <SimulatedBadge />
         </div>
         <div className="grid gap-3 p-4 sm:grid-cols-2">
@@ -332,21 +284,21 @@ function PreviewMock() {
                 style={{ transform: 'translateZ(24px)' }}
               >
                 <div className="flex items-center justify-between">
-                  <span className="text-sm font-semibold text-slate-900 dark:text-slate-100">{r.name}</span>
+                  <span className="text-sm font-semibold text-slate-900 dark:text-slate-100">{t('land.room')} {r.name}</span>
                   <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold transition-colors duration-500 ${s.cls}`}>
                     <span className={`h-2 w-2 rounded-full ${s.dot} ${s.stage === 'Warning' ? 'ceg-pulse' : ''}`} aria-hidden="true" />
-                    {s.stage}
+                    {t(`stage.${s.stage}`)}
                   </span>
                 </div>
                 <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                  {occupied ? '12 people (example)' : '0 people (example)'}
+                  {occupied ? 12 : 0} {t('land.people')}
                 </p>
               </div>
             )
           })}
         </div>
         <p className="border-t border-slate-100 dark:border-slate-800 px-4 py-2 text-center text-[11px] text-slate-500 dark:text-slate-400">
-          Looping illustration with made-up example rooms. Not live data.
+          {t('land.previewNote')}
         </p>
       </div>
     </div>
@@ -354,6 +306,7 @@ function PreviewMock() {
 }
 
 export default function Landing({ onEnter }) {
+  const { t } = useLang()
   const enter = () => {
     if (typeof onEnter === 'function') onEnter()
   }
@@ -375,13 +328,14 @@ export default function Landing({ onEnter }) {
           Campus Energy Guard
         </div>
 <div className="flex items-center gap-2">
+          <LangToggle />
           <ThemeToggle />
         <button
           type="button"
           onClick={enter}
-          className="rounded-full border border-slate-300 bg-white dark:border-slate-700 dark:bg-slate-900 px-4 py-1.5 text-sm font-semibold hover:bg-slate-50 dark:text-slate-100 dark:hover:border-emerald-500/60 dark:hover:bg-slate-800"
+          className="inline-flex h-8 min-w-[5.25rem] items-center justify-center rounded-full border border-slate-300 bg-white dark:border-slate-700 dark:bg-slate-900 px-3 text-sm font-semibold hover:bg-slate-50 dark:text-slate-100 dark:hover:border-emerald-500/60 dark:hover:bg-slate-800"
         >
-          Sign in
+          {t('land.signIn')}
         </button>
         </div>
       </header>
@@ -390,15 +344,14 @@ export default function Landing({ onEnter }) {
         <section className="mx-auto max-w-4xl px-4 pb-12 pt-10 text-center sm:pt-16">
           <span className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-white dark:border-emerald-500/30 dark:bg-emerald-500/10 px-3 py-1 text-[11px] font-bold tracking-[0.18em] text-emerald-800 dark:text-emerald-300">
             <span className="h-2 w-2 rounded-full bg-emerald-500 dark:bg-emerald-400" aria-hidden="true" />
-            CAMPUS ENERGY · SIMULATED PROTOTYPE
+            {t('land.eyebrow')}
           </span>
           <h1 className="mt-6 font-serif text-4xl font-bold tracking-tight dark:text-slate-50 sm:text-6xl">
-            Save energy on campus.
-            <span className="block text-slate-500 dark:text-slate-400">Never lock a student out.</span>
+            {t('land.h1a')}
+            <span className="block text-slate-500 dark:text-slate-400">{t('land.h1b')}</span>
           </h1>
           <p className="mx-auto mt-5 max-w-2xl text-base leading-relaxed text-slate-600 dark:text-slate-300 sm:text-lg">
-            Empty rooms step down in stages, students find a free room in seconds, and staff see
-            what the savings mean. Everything you will see here runs on simulated data.
+            {t('land.lead')}
           </p>
           <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
             <button
@@ -406,13 +359,13 @@ export default function Landing({ onEnter }) {
               onClick={enter}
               className="rounded-full bg-emerald-600 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-emerald-600/25 hover:bg-emerald-700 dark:shadow-emerald-950/50 dark:hover:bg-emerald-500"
             >
-              Open the prototype
+              {t('land.open')}
             </button>
             <a
               href="#how-it-works"
               className="rounded-full border border-slate-300 bg-white dark:border-slate-700 dark:bg-slate-900 px-6 py-3 text-sm font-semibold hover:bg-slate-50 dark:text-slate-200 dark:hover:border-slate-600 dark:hover:bg-slate-800"
             >
-              How it works →
+              {t('land.how')}
             </a>
           </div>
         </section>
@@ -424,15 +377,14 @@ export default function Landing({ onEnter }) {
         <Reveal>
           <section className="mx-auto grid max-w-5xl items-center gap-8 px-4 pb-16 md:grid-cols-2">
             <div>
-              <p className="text-xs font-bold tracking-[0.18em] text-slate-500 dark:text-emerald-400">WATCH IT HAPPEN</p>
-              <h2 className="mt-2 font-serif text-3xl font-bold dark:font-bold dark:text-slate-50">One floor at a time</h2>
+              <p className="text-xs font-bold tracking-[0.18em] text-slate-500 dark:text-emerald-400">{t('land.watch')}</p>
+              <h2 className="mt-2 font-serif text-3xl font-bold dark:font-bold dark:text-slate-50">{t('land.floorTitle')}</h2>
               <p className="mt-3 text-sm leading-relaxed text-slate-600 dark:text-slate-300 sm:text-base">
-                When people leave, a floor does not just go dark. It warns first, then reduces, and only then
-                switches off. Anyone still working can press Stay.
+                {t('land.floorText')}
               </p>
               <p className="mt-3 inline-flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
                 <SimulatedBadge />
-                Illustration only, not a real building.
+                {t('land.illustration')}
               </p>
             </div>
             <IsoBuilding />
@@ -440,13 +392,13 @@ export default function Landing({ onEnter }) {
         </Reveal>
 
         <Reveal><section className="mx-auto max-w-6xl px-4 pb-16">
-          <p className="text-center text-xs font-bold tracking-[0.18em] text-slate-500 dark:text-emerald-400">CHOOSE YOUR VIEW</p>
-          <h2 className="mt-2 text-center font-serif text-3xl font-bold dark:font-bold dark:text-slate-50">Three screens, one system</h2>
+          <p className="text-center text-xs font-bold tracking-[0.18em] text-slate-500 dark:text-emerald-400">{t('land.choose')}</p>
+          <h2 className="mt-2 text-center font-serif text-3xl font-bold dark:font-bold dark:text-slate-50">{t('land.threeScreens')}</h2>
           <div className="mt-8 grid gap-4 md:grid-cols-3">
-            {FEATURES.map((f) => (
+            {t('land.features').map((f, i) => (
               <article key={f.title} className="rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 p-6 shadow-sm transition duration-300 hover:-translate-y-1.5 hover:shadow-lg dark:hover:border-emerald-500/40 dark:hover:shadow-xl dark:hover:shadow-black/40">
                 <span className="grid h-11 w-11 place-items-center rounded-xl bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400 dark:ring-1 dark:ring-emerald-500/25">
-                  <Icon>{f.icon}</Icon>
+                  <Icon>{FEATURE_ICONS[i]}</Icon>
                 </span>
                 <p className="mt-4 text-[11px] font-bold tracking-[0.18em] text-slate-500 dark:text-slate-400">{f.tag}</p>
                 <h3 className="mt-1 text-lg font-semibold dark:font-semibold dark:text-slate-100">{f.title}</h3>
@@ -458,13 +410,13 @@ export default function Landing({ onEnter }) {
 
         <Reveal><section id="how-it-works" className="bg-slate-900 dark:border-y dark:border-slate-800/80 dark:bg-slate-900/70 px-4 py-16 text-white">
           <div className="mx-auto max-w-5xl">
-            <p className="text-center text-xs font-bold tracking-[0.18em] text-emerald-300 dark:text-emerald-400">HOW IT WORKS</p>
-            <h2 className="mt-2 text-center font-serif text-3xl font-bold">Sense, decide, explain</h2>
+            <p className="text-center text-xs font-bold tracking-[0.18em] text-emerald-300 dark:text-emerald-400">{t('land.howTag')}</p>
+            <h2 className="mt-2 text-center font-serif text-3xl font-bold">{t('land.howTitle')}</h2>
             <ol className="mt-8 grid gap-4 md:grid-cols-3">
-              {STEPS.map((s) => (
-                <li key={s.n} className="rounded-2xl border border-white/10 bg-white/5 dark:border-slate-800 dark:bg-slate-950/60 p-6">
+              {t('land.steps').map((s, i) => (
+                <li key={s.title} className="rounded-2xl border border-white/10 bg-white/5 dark:border-slate-800 dark:bg-slate-950/60 p-6">
                   <span className="grid h-8 w-8 place-items-center rounded-full bg-emerald-500 text-sm font-bold text-slate-900 dark:text-slate-950">
-                    {s.n}
+                    {i + 1}
                   </span>
                   <h3 className="mt-3 text-lg font-semibold dark:font-semibold dark:text-slate-100">{s.title}</h3>
                   <p className="mt-1 text-sm leading-relaxed text-slate-300">{s.text}</p>
@@ -472,16 +424,16 @@ export default function Landing({ onEnter }) {
               ))}
             </ol>
             <p className="mt-6 text-center text-xs text-slate-400">
-              Stage timing is configurable. Defaults: Warning after 10, Reduced after 15, Off after 20 empty minutes.
+              {t('land.timing')}
             </p>
           </div>
         </section></Reveal>
 
         <Reveal><section className="mx-auto max-w-3xl px-4 py-16">
-          <p className="text-center text-xs font-bold tracking-[0.18em] text-slate-500 dark:text-emerald-400">GOT QUESTIONS?</p>
-          <h2 className="mt-2 text-center font-serif text-3xl font-bold dark:font-bold dark:text-slate-50">Frequently asked questions</h2>
+          <p className="text-center text-xs font-bold tracking-[0.18em] text-slate-500 dark:text-emerald-400">{t('land.faqTag')}</p>
+          <h2 className="mt-2 text-center font-serif text-3xl font-bold dark:font-bold dark:text-slate-50">{t('land.faqTitle')}</h2>
           <div className="mt-8 space-y-3">
-            {FAQ.map((item) => (
+            {t('land.faq').map((item) => (
               <Faq key={item.q} item={item} />
             ))}
           </div>
@@ -489,21 +441,21 @@ export default function Landing({ onEnter }) {
 
         <Reveal><section className="px-4 pb-16">
           <div className="mx-auto max-w-3xl rounded-2xl bg-emerald-600 dark:border dark:border-emerald-500/30 dark:bg-gradient-to-br dark:from-emerald-600 dark:to-emerald-800 px-6 py-10 text-center text-white dark:text-white dark:shadow-xl dark:shadow-black/40">
-            <h2 className="font-serif text-2xl font-bold sm:text-3xl">See it with a simulated campus</h2>
-            <p className="mt-2 text-sm text-emerald-50">Pick a role, press play and watch rooms empty out.</p>
+            <h2 className="font-serif text-2xl font-bold sm:text-3xl">{t('land.ctaTitle')}</h2>
+            <p className="mt-2 text-sm text-emerald-50">{t('land.ctaText')}</p>
             <button
               type="button"
               onClick={enter}
               className="mt-5 rounded-full bg-white dark:bg-slate-950 px-6 py-3 text-sm font-semibold text-emerald-800 hover:bg-emerald-50 dark:text-emerald-300 dark:hover:bg-slate-900"
             >
-              Open the prototype
+              {t('land.open')}
             </button>
           </div>
         </section></Reveal>
       </main>
 
       <footer className="border-t border-slate-200 dark:border-slate-800 px-4 py-6 text-center text-xs text-slate-500 dark:text-slate-400">
-        Campus Energy Guard · CIU Inter-University Hackathon 2026 · Simulated prototype, no real building data.
+        {t('land.footer')}
       </footer>
     </div>
   )

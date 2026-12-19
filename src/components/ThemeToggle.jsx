@@ -1,15 +1,18 @@
 import { useTheme } from './theme.js'
+import { useLang } from './i18n.js'
 
 // Sun/moon button that switches between the light and dark theme.
 export default function ThemeToggle({ className = '' }) {
   const { theme, toggle } = useTheme()
   const dark = theme === 'dark'
+  const { t } = useLang()
+  const label = dark ? t('theme.toLight') : t('theme.toDark')
   return (
     <button
       type="button"
       onClick={toggle}
-      aria-label={dark ? 'Switch to light theme' : 'Switch to dark theme'}
-      title={dark ? 'Switch to light theme' : 'Switch to dark theme'}
+      aria-label={label}
+      title={label}
       className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800 ${className}`}
     >
       {dark ? (

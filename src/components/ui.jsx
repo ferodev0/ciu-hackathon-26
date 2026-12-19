@@ -1,3 +1,5 @@
+import { useLang } from './i18n.js'
+
 export const STAGES = {
   normal: {
     label: 'Normal',
@@ -44,27 +46,30 @@ export function BrandMark({ className = 'h-7 w-7' }) {
 
 export function StageBadge({ stage }) {
   const s = STAGES[stage] ?? STAGES.normal
+  const { t } = useLang()
   return (
     <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset ${s.cls}`}>
       <span className={`h-1.5 w-1.5 rounded-full ${s.dot}`} aria-hidden="true" />
-      {s.label}
+      {t(`stage.${s.label}`)}
     </span>
   )
 }
 
-export function SimulatedBadge({ children = 'SIMULATED' }) {
+export function SimulatedBadge({ children }) {
+  const { t } = useLang()
   return (
     <span className="inline-flex items-center gap-1.5 rounded-full border border-dashed border-slate-300 bg-white/90 dark:border-slate-600 dark:bg-slate-900/90 px-2.5 py-1 text-[11px] font-semibold tracking-wide text-slate-600 dark:text-slate-200 shadow-2xs">
       <span className="h-1.5 w-1.5 rounded-full bg-amber-400" aria-hidden="true" />
-      {children}
+      {children ?? t('common.simulated')}
     </span>
   )
 }
 
 export function EstimateTag() {
+  const { t } = useLang()
   return (
     <span className="ml-1.5 inline-block rounded-md bg-slate-100 dark:border dark:border-slate-700 dark:bg-slate-800 px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-slate-500 dark:text-slate-300 uppercase">
-      estimate
+      {t('common.estimate')}
     </span>
   )
 }

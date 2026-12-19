@@ -1,22 +1,28 @@
 import { BrandMark, SimulatedBadge } from '../components/ui.jsx'
 import ThemeToggle from '../components/ThemeToggle.jsx'
+import LangToggle from '../components/LangToggle.jsx'
+import { useLang } from '../components/i18n.js'
 
 export default function RoleGate({ onChoose, onHome }) {
+  const { t } = useLang()
   return (
     <div className="relative min-h-screen w-full bg-slate-50 text-slate-900 dark:bg-slate-950 bg-[radial-gradient(1200px_500px_at_50%_-120px,rgba(16,185,129,0.14),transparent_65%)] dark:text-slate-100">
-      <ThemeToggle className="absolute top-3 right-3" />
+      <div className="absolute top-3 right-3 flex items-center gap-2">
+        <LangToggle />
+        <ThemeToggle />
+      </div>
       <main className="mx-auto flex min-h-screen w-full max-w-lg flex-col justify-center gap-6 px-4 py-10 pb-24">
         <header className="space-y-3 text-center">
           <button
             type="button"
             onClick={() => onHome?.()}
-            title="Back to landing page"
+            title={t('brand.back')}
             className="group mx-auto flex flex-col items-center gap-3 rounded-2xl px-3 py-1 hover:opacity-90"
           >
             <BrandMark className="h-12 w-12 rounded-2xl shadow-md shadow-emerald-600/20 dark:shadow-emerald-950/50 transition-transform group-hover:scale-105" />
             <div>
               <p className="text-xs font-semibold tracking-wider text-emerald-700 dark:text-emerald-400 uppercase">
-                Sustainable Campus 2030 · Track 02
+                {t('gate.track')}
               </p>
               <h1 className="mt-1 text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100 sm:text-4xl">
                 Campus Energy Guard
@@ -24,15 +30,14 @@ export default function RoleGate({ onChoose, onHome }) {
             </div>
           </button>
           <p className="mx-auto max-w-md text-sm leading-relaxed text-slate-600 dark:text-slate-300 sm:text-base">
-            Cut electricity waste in study spaces with staged smart-plug control and local AI
-            alerts — without ever sacrificing comfort or access.
+            {t('gate.intro')}
           </p>
         </header>
 
         <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_8px_30px_rgba(15,23,42,0.06)] dark:border-slate-800 dark:bg-slate-900 dark:shadow-xl dark:shadow-black/40 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-sm font-bold text-slate-900 dark:text-slate-100">Choose how to enter</p>
-            <SimulatedBadge>SIMULATED SIGN-IN</SimulatedBadge>
+            <p className="text-sm font-bold text-slate-900 dark:text-slate-100">{t('gate.choose')}</p>
+            <SimulatedBadge>{t('gate.badge')}</SimulatedBadge>
           </div>
 
           <div className="mt-4 space-y-3">
@@ -48,9 +53,9 @@ export default function RoleGate({ onChoose, onHome }) {
                 </svg>
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block text-base font-bold">I am a student</span>
+                <span className="block text-base font-bold">{t('gate.studentTitle')}</span>
                 <span className="block text-xs text-emerald-100">
-                  Find an open, comfortable study room or extend your Stay
+                  {t('gate.studentText')}
                 </span>
               </span>
               <span className="text-lg text-emerald-100 group-hover:translate-x-0.5" aria-hidden="true">
@@ -72,9 +77,9 @@ export default function RoleGate({ onChoose, onHome }) {
                 </svg>
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block text-base font-bold">I am facilities staff</span>
+                <span className="block text-base font-bold">{t('gate.staffTitle')}</span>
                 <span className="block text-xs text-slate-600 dark:text-slate-300">
-                  Monitor all 8 rooms, review AI alerts, and compare impact
+                  {t('gate.staffText')}
                 </span>
               </span>
               <span className="text-lg text-slate-400 group-hover:translate-x-0.5 group-hover:text-emerald-700 dark:group-hover:text-emerald-400" aria-hidden="true">
@@ -84,23 +89,22 @@ export default function RoleGate({ onChoose, onHome }) {
           </div>
 
           <p className="mt-4 border-t border-slate-100 pt-3.5 text-xs leading-relaxed text-slate-500 dark:border-slate-800 dark:text-slate-400">
-            Demo sign-in with no password and no personal data. A real campus deployment would use
-            university single sign-on.
+            {t('gate.demoNote')}
           </p>
         </section>
 
         <ul className="grid grid-cols-3 gap-2 text-center text-[11px] font-medium text-slate-600 dark:text-slate-400">
           <li className="rounded-xl border border-slate-200/70 bg-white/70 px-2 py-2.5 dark:border-slate-800 dark:bg-slate-900/80">
-            <span className="block font-bold text-slate-900 dark:text-slate-100">Warn → Eco → Off</span>
-            Never cuts abruptly
+            <span className="block font-bold text-slate-900 dark:text-slate-100">{t('gate.pill1')}</span>
+            {t('gate.pill1b')}
           </li>
           <li className="rounded-xl border border-slate-200/70 bg-white/70 px-2 py-2.5 dark:border-slate-800 dark:bg-slate-900/80">
-            <span className="block font-bold text-slate-900 dark:text-slate-100">Local AI</span>
-            Runs on campus PC
+            <span className="block font-bold text-slate-900 dark:text-slate-100">{t('gate.pill2')}</span>
+            {t('gate.pill2b')}
           </li>
           <li className="rounded-xl border border-slate-200/70 bg-white/70 px-2 py-2.5 dark:border-slate-800 dark:bg-slate-900/80">
-            <span className="block font-bold text-slate-900 dark:text-slate-100">Privacy-first</span>
-            Anonymous counts
+            <span className="block font-bold text-slate-900 dark:text-slate-100">{t('gate.pill3')}</span>
+            {t('gate.pill3b')}
           </li>
         </ul>
       </main>

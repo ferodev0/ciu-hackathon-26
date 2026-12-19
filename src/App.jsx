@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import AppShell from './pages/AppShell.jsx'
+import { useLang } from './components/i18n.js'
+import { questionForService } from './components/dataText.js'
 import Landing from './pages/Landing.jsx'
 import {
   askAssistant,
@@ -9,19 +11,17 @@ import {
   triggerSimulatedCrisis,
 } from './services/dataService.js'
 
-const SOURCE_LABEL = {
-  'local-model': 'Local AI (Ollama)',
-  template: 'Template fallback',
+function confidenceLabel(score, t) {
+  const pct = Math.round(score * 100)
+  if (score >= 0.8) return { text: t('w.high', { p: pct }), pct }
+  if (score >= 0.65) return { text: t('w.med', { p: pct }), pct }
+  return { text: t('w.low', { p: pct }), pct }
 }
 
-function confidenceLabel(score) {
-  const pct = Math.round(score * 100)
-  if (score >= 0.8) return { text: `High confidence (${pct}%)`, pct }
-  if (score >= 0.65) return { text: `Medium confidence (${pct}%)`, pct }
-  return { text: `Low confidence (${pct}%)`, pct }
-}
+const SOURCE_KEY = { 'local-model': 'w.srcLocal', template: 'w.srcTemplate' }
 
 function SimulatedCrisisWidget() {
+  const { t, d } = useLang()
   const [crisis, setCrisis] = useState(() => {
     const active = getActiveSimulatedCrisis()
     return active ? { ...active } : null
@@ -46,7 +46,7 @@ function SimulatedCrisisWidget() {
         setExplanation(exp)
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not trigger simulated crisis.')
+      setError(err instanceof Error ? d(err.message) : t('w.crisisFail'))
     } finally {
       setLoadingExplain(false)
     }
@@ -61,9 +61,9 @@ function SimulatedCrisisWidget() {
   }
 
   const anomaly = crisis?.anomaly
-  const shownText = explanation?.text || anomaly?.explanation || ''
+  const shownText = d(explanation?.text || anomaly?.explanation || '')
   const shownSource = explanation?.source || anomaly?.explanationSource || 'template'
-  const confidence = anomaly ? confidenceLabel(anomaly.score) : null
+  const confidence = anomaly ? confidenceLabel(anomaly.score, t) : null
   const before = crisis?.before
   const after = crisis?.after
   const powerDelta = before && after ? Number((after.totalKw - before.totalKw).toFixed(2)) : 0
@@ -81,20 +81,20 @@ function SimulatedCrisisWidget() {
             <div>
               <span className="inline-flex items-center gap-1.5 rounded-full bg-red-100 dark:bg-red-500/15 px-2.5 py-0.5 text-[11px] font-bold tracking-wide text-red-800 uppercase dark:text-red-300 dark:uppercase dark:ring-1 dark:ring-red-500/30">
                 <span className="h-1.5 w-1.5 rounded-full bg-red-600 dark:bg-red-400" aria-hidden="true" />
-                Simulated alert · AI detected
+                {t('w.badge')}
               </span>
               <h2 className="mt-2 text-base font-bold leading-snug text-slate-900 dark:text-slate-50">
-                {crisis.headline || crisis.label}
+                {d(crisis.headline || crisis.label)}
               </h2>
               <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
-                Room <span className="font-semibold text-slate-800 dark:text-slate-200">{crisis.roomName}</span> ·{' '}
-                {crisis.buildingName} · {crisis.triggeredAt}
+                {t('common.room', { n: '' })}<span className="font-semibold text-slate-800 dark:text-slate-200">{crisis.roomName}</span> ·{' '}
+                {d(crisis.buildingName)} · {crisis.triggeredAt}
               </p>
             </div>
             <button
               type="button"
               onClick={() => setExpanded(false)}
-              aria-label="Minimize alert"
+              aria-label={t('w.minimizeAria')}
               className="rounded-lg px-2 py-1 text-base leading-none font-semibold text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-100"
             >
               ×
@@ -104,11 +104,11 @@ function SimulatedCrisisWidget() {
           {before && after && (
             <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-950/70 p-3">
               <p className="text-[11px] font-semibold tracking-wide text-slate-500 dark:text-slate-400 uppercase">
-                Live simulated reading change
+                {t('w.change')}
               </p>
               <dl className="mt-1.5 grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
                 <div>
-                  <dt className="text-slate-500 dark:text-slate-400">Power draw</dt>
+                  <dt className="text-slate-500 dark:text-slate-400">{t('w.power')}</dt>
                   <dd className="mt-0.5 font-bold tabular-nums text-slate-900 dark:text-slate-100">
                     {before.totalKw.toFixed(2)} → {after.totalKw.toFixed(2)} kW
                     {powerDelta > 0 && (
@@ -120,25 +120,25 @@ function SimulatedCrisisWidget() {
                 </div>
                 {isMismatch ? (
                   <div>
-                    <dt className="text-slate-500 dark:text-slate-400">Sensor counts</dt>
+                    <dt className="text-slate-500 dark:text-slate-400">{t('w.sensors')}</dt>
                     <dd className="mt-0.5 font-bold tabular-nums text-amber-800 dark:text-amber-300">
-                      Door: {after.doorCount} · Wi-Fi: ~{Math.round(after.wifiEstimatedPeople)}
+                      {t('w.door')}: {after.doorCount} · Wi-Fi: ~{Math.round(after.wifiEstimatedPeople)}
                     </dd>
                   </div>
                 ) : (
                   <div>
-                    <dt className="text-slate-500 dark:text-slate-400">Occupancy</dt>
+                    <dt className="text-slate-500 dark:text-slate-400">{t('w.occ')}</dt>
                     <dd className="mt-0.5 font-bold tabular-nums text-slate-900 dark:text-slate-100">
-                      {after.doorCount} people · empty {after.emptyMinutes} min
+                      {t('w.occVal', { n: after.doorCount, m: after.emptyMinutes })}
                     </dd>
                   </div>
                 )}
               </dl>
               {crisis.affectedDevices?.length > 0 && (
                 <p className="mt-2 border-t border-slate-200 dark:border-slate-800 pt-2 text-xs text-slate-600 dark:text-slate-300">
-                  <span className="font-semibold text-slate-700 dark:text-slate-100">Stuck on:</span>{' '}
+                  <span className="font-semibold text-slate-700 dark:text-slate-100">{t('w.stuck')}</span>{' '}
                   {crisis.affectedDevices
-                    .map((d) => `${d.name} (${d.currentKw.toFixed(2)} kW)`)
+                    .map((dev) => `${d(dev.name)} (${dev.currentKw.toFixed(2)} kW)`)
                     .join(', ')}
                 </p>
               )}
@@ -149,7 +149,7 @@ function SimulatedCrisisWidget() {
             <div className="mt-3 space-y-3">
               <div>
                 <div className="flex items-center justify-between gap-2">
-                  <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">AI explanation</p>
+                  <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">{t('w.aiExp')}</p>
                   <span
                     className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
                       shownSource === 'local-model'
@@ -157,13 +157,13 @@ function SimulatedCrisisWidget() {
                         : 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:ring-1 dark:ring-slate-700'
                     }`}
                   >
-                    {loadingExplain ? 'Thinking…' : SOURCE_LABEL[shownSource] || shownSource}
+                    {loadingExplain ? t('w.thinking') : SOURCE_KEY[shownSource] ? t(SOURCE_KEY[shownSource]) : shownSource}
                   </span>
                 </div>
                 <div className="mt-1.5 rounded-xl border border-red-200 bg-red-50/60 dark:border-red-500/25 dark:bg-red-950/30 p-3">
                   {loadingExplain ? (
                     <p className="text-sm text-slate-600 dark:text-slate-300">
-                      Writing a plain-English summary with the local AI model…
+                      {t('w.writing')}
                     </p>
                   ) : (
                     <p className="text-sm leading-relaxed text-slate-800 dark:text-slate-100">{shownText}</p>
@@ -173,8 +173,8 @@ function SimulatedCrisisWidget() {
 
               {crisis.recommendedAction && (
                 <p className="text-xs leading-relaxed text-slate-700 dark:text-slate-300">
-                  <span className="font-semibold text-slate-900 dark:text-slate-100">What to do:</span>{' '}
-                  {crisis.recommendedAction}
+                  <span className="font-semibold text-slate-900 dark:text-slate-100">{t('w.todo')}</span>{' '}
+                  {d(crisis.recommendedAction)}
                 </p>
               )}
 
@@ -186,7 +186,7 @@ function SimulatedCrisisWidget() {
                       <span className="text-slate-400">(Isolation Forest)</span>
                     </span>
                     <span className="font-medium text-emerald-700 dark:text-emerald-400">
-                      Facilities notified (simulated)
+                      {d('Facilities notified (simulated)')}
                     </span>
                   </div>
                   <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
@@ -199,13 +199,13 @@ function SimulatedCrisisWidget() {
               )}
 
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                This room is now updated on the <span className="font-medium dark:font-medium dark:text-slate-200">Operator dashboard</span>{' '}
-                and logged in <span className="font-medium dark:font-medium dark:text-slate-200">Alerts</span>.
+                {t('w.up1')}<span className="font-medium dark:font-medium dark:text-slate-200">{t('w.up2')}</span>
+                {t('w.up3')}<span className="font-medium dark:font-medium dark:text-slate-200">{t('w.up4')}</span>{t('w.up5')}
               </p>
             </div>
           ) : (
             <p className="mt-3 text-sm text-slate-600 dark:text-slate-300">
-              No anomaly was flagged for this room right now.
+              {t('w.noAnom')}
             </p>
           )}
 
@@ -218,14 +218,14 @@ function SimulatedCrisisWidget() {
               disabled={loadingExplain}
               className="flex-1 rounded-lg border border-amber-300 bg-amber-50 dark:border-amber-500/40 dark:bg-amber-500/15 px-3 py-2 text-xs font-semibold text-amber-900 hover:bg-amber-100 dark:text-amber-200 dark:hover:bg-amber-500/25 disabled:opacity-50"
             >
-              Try another crisis
+              {t('w.another')}
             </button>
             <button
               type="button"
               onClick={onClear}
               className="flex-1 rounded-lg bg-slate-900 dark:bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-800 dark:hover:bg-emerald-500"
             >
-              Resolve &amp; reset
+              {t('w.resolve')}
             </button>
           </div>
         </section>
@@ -239,14 +239,14 @@ function SimulatedCrisisWidget() {
             className="inline-flex items-center gap-2 rounded-full border border-red-300 bg-red-600 px-4 py-2.5 text-xs font-bold text-white shadow-lg shadow-red-600/25 hover:bg-red-700 active:scale-[0.98]"
           >
             <span className="h-2 w-2 rounded-full bg-white" aria-hidden="true" />
-            Alert active: {crisis.roomName} · View
+            {t('w.alertActive', { r: crisis.roomName })}
           </button>
         )}
         {!crisis && (
           <button
             type="button"
             onClick={runCrisis}
-            title="Trigger a simulated energy or sensor crisis for the AI to detect and explain"
+            title={t('w.simTitle')}
             className="inline-flex items-center gap-2 rounded-full border border-amber-300 bg-slate-900 px-4 py-2.5 text-xs font-bold text-white shadow-lg shadow-slate-900/20 hover:bg-slate-800 active:scale-[0.98]"
           >
             <svg viewBox="0 0 24 24" fill="none" className="h-3.5 w-3.5 text-amber-400" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -254,7 +254,7 @@ function SimulatedCrisisWidget() {
               <line x1="12" y1="9" x2="12" y2="13" />
               <line x1="12" y1="17" x2="12.01" y2="17" />
             </svg>
-            Simulate crisis (demo)
+            {t('w.simBtn')}
           </button>
         )}
       </div>
@@ -262,6 +262,8 @@ function SimulatedCrisisWidget() {
   )
 }
 
+// The service understands English questions only, so a quick prompt always sends its
+// English text; the chip shows the text in the chosen language.
 const QUICK_PROMPTS = {
   guest: [
     'How does staged shutoff work?',
@@ -284,6 +286,7 @@ const QUICK_PROMPTS = {
 }
 
 function AskCampusAIWidget({ role }) {
+  const { t, d } = useLang()
   const promptGroup = role === 'staff' ? 'staff' : role === 'student' ? 'student' : 'guest'
   const effectiveRole = role === 'staff' ? 'staff' : 'student'
   const [open, setOpen] = useState(false)
@@ -292,20 +295,20 @@ function AskCampusAIWidget({ role }) {
   const [error, setError] = useState('')
   const [reply, setReply] = useState(null) // { question, text, source, items }
 
-  const submitQuestion = async (rawQuestion) => {
+  const submitQuestion = async (rawQuestion, serviceQuestion) => {
     const q = rawQuestion.trim()
     if (q.length < 2) {
-      setError('Please enter a short question (at least 2 characters).')
+      setError(t('w.short'))
       return
     }
     setError('')
     setLoading(true)
     setInput(q)
     try {
-      const res = await askAssistant({ question: q, role: effectiveRole })
+      const res = await askAssistant({ question: serviceQuestion ?? questionForService(q), role: effectiveRole })
       setReply({ question: q, ...res })
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not answer your question.')
+      setError(err instanceof Error ? d(err.message) : t('w.noAnswer'))
     } finally {
       setLoading(false)
     }
@@ -317,34 +320,31 @@ function AskCampusAIWidget({ role }) {
   }
 
   const prompts = QUICK_PROMPTS[promptGroup]
+  const promptLabels = t(`qp.${promptGroup}`)
 
   return (
     <div className="fixed bottom-3 left-3 z-30 flex max-w-[calc(100vw-1.5rem)] flex-col items-start gap-2">
       {open && (
         <section
-          aria-label="Ask Campus AI assistant"
+          aria-label={t('w.askAria')}
           className="w-[24rem] max-w-full rounded-2xl border border-emerald-200 bg-white dark:border-emerald-500/35 dark:bg-slate-900 p-4 dark:text-slate-100 shadow-2xl dark:shadow-black/60 ring-1 ring-emerald-100 dark:ring-emerald-500/15"
         >
           <div className="flex items-start justify-between gap-2">
             <div>
               <div className="flex items-center gap-1.5">
-                <h2 className="text-sm font-bold text-slate-900 dark:text-slate-50">Ask Campus AI</h2>
+                <h2 className="text-sm font-bold text-slate-900 dark:text-slate-50">{t('w.askTitle')}</h2>
                 <span className="rounded-full bg-emerald-50 dark:bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-800 dark:text-emerald-300 ring-1 ring-emerald-200 dark:ring-emerald-500/30">
-                  Local · Private
+                  {t('w.local')}
                 </span>
               </div>
               <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-                {promptGroup === 'staff'
-                  ? 'Ask about alerts, power usage, rooms, or savings.'
-                  : promptGroup === 'student'
-                    ? 'Ask for the best study room, room status, or Stay rules.'
-                    : 'Ask how Campus Energy Guard works before choosing a role.'}
+                {t(promptGroup === 'staff' ? 'w.hintStaff' : promptGroup === 'student' ? 'w.hintStudent' : 'w.hintGuest')}
               </p>
             </div>
             <button
               type="button"
               onClick={() => setOpen(false)}
-              aria-label="Close assistant"
+              aria-label={t('w.closeAria')}
               className="rounded-lg px-2 py-1 text-base leading-none font-semibold text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-100"
             >
               ×
@@ -352,15 +352,15 @@ function AskCampusAIWidget({ role }) {
           </div>
 
           <div className="mt-3 flex flex-wrap gap-1.5">
-            {prompts.map((p) => (
+            {prompts.map((p, i) => (
               <button
                 key={p}
                 type="button"
                 disabled={loading}
-                onClick={() => submitQuestion(p)}
+                onClick={() => submitQuestion(promptLabels[i], p)}
                 className="rounded-lg border border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-950/70 px-2.5 py-1 text-left text-[11px] font-medium text-slate-700 hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-900 dark:text-slate-200 dark:hover:border-emerald-500/50 dark:hover:bg-emerald-500/10 dark:hover:text-emerald-200 disabled:opacity-50"
               >
-                {p}
+                {promptLabels[i]}
               </button>
             ))}
           </div>
@@ -371,13 +371,7 @@ function AskCampusAIWidget({ role }) {
               value={input}
               onChange={(e) => setInput(e.target.value)}
               maxLength={200}
-              placeholder={
-                promptGroup === 'staff'
-                  ? 'e.g. Which room uses the most power?'
-                  : promptGroup === 'student'
-                    ? 'e.g. Best room for a 15-min break?'
-                    : 'e.g. How does staged shutoff work?'
-              }
+              placeholder={t(promptGroup === 'staff' ? 'w.phStaff' : promptGroup === 'student' ? 'w.phStudent' : 'w.phGuest')}
               className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-950 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 sm:text-sm"
             />
             <button
@@ -385,7 +379,7 @@ function AskCampusAIWidget({ role }) {
               disabled={loading}
               className="shrink-0 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-700 dark:hover:bg-emerald-500 disabled:opacity-50 sm:text-sm"
             >
-              {loading ? '…' : 'Ask'}
+              {loading ? '…' : t('w.ask')}
             </button>
           </form>
 
@@ -393,7 +387,7 @@ function AskCampusAIWidget({ role }) {
 
           {loading && (
             <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-950/70 p-3 text-xs text-slate-600 dark:text-slate-300">
-              Checking live simulated data and phrasing with local AI…
+              {t('w.checking')}
             </div>
           )}
 
@@ -410,10 +404,10 @@ function AskCampusAIWidget({ role }) {
                       : 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:ring-1 dark:ring-slate-700'
                   }`}
                 >
-                  {SOURCE_LABEL[reply.source] || reply.source}
+                  {SOURCE_KEY[reply.source] ? t(SOURCE_KEY[reply.source]) : reply.source}
                 </span>
               </div>
-              <p className="text-sm leading-relaxed text-slate-800 dark:text-slate-100">{reply.text}</p>
+              <p className="text-sm leading-relaxed text-slate-800 dark:text-slate-100">{d(reply.text)}</p>
               {reply.items?.length > 0 && (
                 <ul className="space-y-1.5 border-t border-emerald-200/70 dark:border-emerald-500/20 pt-2">
                   {reply.items.map((item) => (
@@ -422,11 +416,11 @@ function AskCampusAIWidget({ role }) {
                       className="flex items-center justify-between gap-2 rounded-lg bg-white dark:bg-slate-950/80 px-2.5 py-1.5 text-xs ring-1 ring-slate-200/70 dark:ring-slate-800"
                     >
                       <div className="min-w-0">
-                        <p className="truncate font-bold text-slate-900 dark:text-slate-100">{item.title}</p>
-                        <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">{item.subtitle}</p>
+                        <p className="truncate font-bold text-slate-900 dark:text-slate-100">{d(item.title)}</p>
+                        <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">{d(item.subtitle)}</p>
                       </div>
                       <span className="shrink-0 rounded-md bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-slate-700 dark:text-emerald-300">
-                        {item.badge}
+                        {d(item.badge)}
                       </span>
                     </li>
                   ))}
@@ -436,8 +430,7 @@ function AskCampusAIWidget({ role }) {
           )}
 
           <p className="mt-2.5 text-[10px] leading-snug text-slate-400">
-            Facts &amp; rankings come from the live simulation engine; the local model only explains
-            them.
+            {t('w.footer')}
           </p>
         </section>
       )}
@@ -451,7 +444,7 @@ function AskCampusAIWidget({ role }) {
         <svg viewBox="0 0 24 24" fill="none" className="h-3.5 w-3.5" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
         </svg>
-        {open ? 'Hide AI' : 'Ask AI'}
+        {open ? t('w.hide') : t('w.show')}
       </button>
     </div>
   )

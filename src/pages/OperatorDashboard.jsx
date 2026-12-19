@@ -3,19 +3,21 @@ import RoomCard from '../components/RoomCard.jsx'
 import { listRooms, resetSim } from '../components/dataAdapter.js'
 import { usePoll } from '../components/hooks.js'
 import { Card, InlineMessage, STAGES, SimulatedBadge } from '../components/ui.jsx'
+import { useLang } from '../components/i18n.js'
 
 export default function OperatorDashboard({ clock, control }) {
+  const { t, d } = useLang()
   const [msg, setMsg] = useState('')
   const { data: rooms, error } = usePoll(listRooms, [], 1000)
 
   const run = async (opts) => {
     const res = await control(opts)
-    setMsg(res.ok ? '' : res.error)
+    setMsg(res.ok ? '' : d(res.error))
   }
 
   const onReset = async () => {
     const res = await resetSim()
-    setMsg(res.ok ? '' : res.error)
+    setMsg(res.ok ? '' : d(res.error))
   }
 
   const roomList = rooms ?? []
@@ -23,18 +25,18 @@ export default function OperatorDashboard({ clock, control }) {
   const totalPeople = roomList.reduce((s, r) => s + r.people, 0)
   const totalCapacity = roomList.reduce((s, r) => s + r.capacity, 0)
   const counts = roomList.reduce((acc, r) => ({ ...acc, [r.stage]: (acc[r.stage] ?? 0) + 1 }), {})
-  const dayLabel = clock.dayType === 'exam-week' ? 'Exam-week schedule' : 'Normal-day schedule'
+  const dayLabel = clock.dayType === 'exam-week' ? t('dash.dayExam') : t('dash.dayNormal')
 
   return (
     <main className="mx-auto w-full max-w-6xl space-y-5 px-3.5 py-5 sm:px-4 sm:py-6">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">Operator dashboard</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">{t('dash.title')}</h1>
           <p className="mt-0.5 text-sm text-slate-600 dark:text-slate-400">
-            {roomList.length || 8} study spaces · {dayLabel}
+            {t('dash.spaces', { n: roomList.length || 8, day: dayLabel })}
           </p>
         </div>
-        <SimulatedBadge>SIMULATED CAMPUS · no real device is controlled</SimulatedBadge>
+        <SimulatedBadge>{t('dash.badge')}</SimulatedBadge>
       </header>
 
       <Card className="p-4 sm:p-5">
@@ -46,7 +48,7 @@ export default function OperatorDashboard({ clock, control }) {
                   className={`h-1.5 w-1.5 rounded-full ${clock.running ? 'bg-emerald-400' : 'bg-slate-500'}`}
                   aria-hidden="true"
                 />
-                {clock.running ? 'Running' : 'Paused'}
+                {clock.running ? t('dash.running') : t('dash.paused')}
               </div>
               <p className="text-2xl leading-tight font-bold tabular-nums sm:text-3xl">
                 {clock.time}
@@ -68,14 +70,14 @@ export default function OperatorDashboard({ clock, control }) {
                     <rect x="6" y="4" width="4" height="16" rx="1" />
                     <rect x="14" y="4" width="4" height="16" rx="1" />
                   </svg>
-                  Pause
+                  {t('dash.pause')}
                 </>
               ) : (
                 <>
                   <svg viewBox="0 0 24 24" fill="currentColor" className="h-4 w-4" aria-hidden="true">
                     <path d="M8 5v14l11-7z" />
                   </svg>
-                  Play
+                  {t('dash.play')}
                 </>
               )}
             </button>
@@ -83,15 +85,15 @@ export default function OperatorDashboard({ clock, control }) {
             <button
               type="button"
               onClick={onReset}
-              title="Reset simulation clock and rooms back to 20:00"
+              title={t('dash.resetTitle')}
               className="rounded-xl border border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-800/70 px-3 py-3 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800 active:scale-[0.98]"
             >
-              Reset
+              {t('dash.reset')}
             </button>
           </div>
 
-          <div className="flex flex-col gap-1" role="group" aria-label="Simulation speed">
-            <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Speed (sim min / sec)</span>
+          <div className="flex flex-col gap-1" role="group" aria-label={t('dash.speedAria')}>
+            <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">{t('dash.speed')}</span>
             <div className="inline-flex rounded-xl bg-slate-100 dark:border dark:border-slate-800 dark:bg-slate-950 p-1">
               {clock.allowedSpeeds.map((s) => (
                 <button
@@ -113,7 +115,7 @@ export default function OperatorDashboard({ clock, control }) {
 
           <div className="ml-auto flex flex-wrap items-center gap-5 border-t border-slate-100 dark:border-slate-800 pt-3 sm:border-t-0 sm:pt-0">
             <div className="text-left sm:text-right">
-              <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Occupancy now</p>
+              <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">{t('dash.occupancy')}</p>
               <p className="text-xl font-bold tabular-nums text-slate-900 dark:text-slate-100 sm:text-2xl">
                 {totalPeople}
                 <span className="ml-1 text-xs font-normal text-slate-400">/ {totalCapacity}</span>
@@ -121,7 +123,7 @@ export default function OperatorDashboard({ clock, control }) {
             </div>
             <div className="h-8 w-px bg-slate-200 dark:bg-slate-800" aria-hidden="true" />
             <div className="text-left sm:text-right">
-              <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Total power now</p>
+              <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">{t('dash.power')}</p>
               <p className="text-xl font-bold tabular-nums text-emerald-700 dark:text-emerald-400 sm:text-2xl">
                 {totalKw.toFixed(2)}
                 <span className="ml-1 text-xs font-semibold text-emerald-600 dark:text-emerald-300">kW</span>
@@ -139,7 +141,7 @@ export default function OperatorDashboard({ clock, control }) {
                 className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset ${st.cls}`}
               >
                 <span className={`h-1.5 w-1.5 rounded-full ${st.dot}`} aria-hidden="true" />
-                <span className="tabular-nums">{counts[stageKey] ?? 0}</span> {st.label}
+                <span className="tabular-nums">{counts[stageKey] ?? 0}</span> {t(`stage.${st.label}`)}
               </span>
             )
           })}
@@ -155,8 +157,7 @@ export default function OperatorDashboard({ clock, control }) {
       </div>
 
       <p className="text-xs text-slate-500 dark:text-slate-400">
-        Assumptions: warn after 10 min empty, reduce after 15 min, switch off after 20 min. A
-        scheduled class or an active Stay blocks automatic control.
+        {t('dash.assump')}
       </p>
     </main>
   )
