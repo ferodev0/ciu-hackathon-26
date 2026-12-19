@@ -149,7 +149,8 @@ function Faq({ item }) {
   )
 }
 
-const BUILDING_COLORS = ['#10b981', '#f59e0b', '#fb923c', '#0f172a'] // Normal, Warning, Reduced, Off
+// Like a lamp dimming: Normal bright yellow, Warning amber (flickers), Reduced dim brown, Off dark with an outline
+const BUILDING_COLORS = ['#fde047', '#f59e0b', '#92400e', '#020617']
 const BUILDING_STAGE_NAMES = ['Normal', 'Warning', 'Reduced', 'Off']
 
 // Builds the polygon list for a 4-floor isometric building. Pure geometry, no data.
@@ -177,38 +178,64 @@ function buildingFloors() {
 }
 const FLOORS = buildingFloors()
 
-// Isometric building: floors dim and switch off from the top down, then it loops.
+// Isometric building. On its own, floors dim and switch off from the top down, then it loops.
+// While the pointer (or keyboard focus) stays on it, the building is "left empty" and powers
+// down floor by floor; leaving resets it.
 function IsoBuilding() {
   const reduce =
     typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches
   const [t, setT] = useState(reduce ? 7 : 0)
+  const [hover, setHover] = useState(false)
 
   useEffect(() => {
     if (reduce) return undefined
-    const id = setInterval(() => setT((v) => (v + 1) % 16), 900)
+    const id = hover
+      ? setInterval(() => setT((v) => Math.min(v + 1, 9)), 850) // 9 = every floor is Off
+      : setInterval(() => setT((v) => (v + 1) % 16), 1150)
     return () => clearInterval(id)
-  }, [reduce])
+  }, [reduce, hover])
+
+  const start = () => {
+    if (reduce) return
+    setT(0)
+    setHover(true)
+  }
+  const stop = () => {
+    if (reduce) return
+    setT(0)
+    setHover(false)
+  }
 
   return (
     <figure className="mx-auto w-full max-w-sm">
-      <svg viewBox="0 0 400 380" role="img" aria-label="Illustration of a four-floor building whose floors dim and switch off one by one" className="w-full">
+      <svg
+        viewBox="0 0 400 380"
+        role="img"
+        aria-label="Illustration of a four-floor building whose floors dim and switch off one by one"
+        className="w-full cursor-pointer rounded-xl focus-visible:outline-2 focus-visible:outline-emerald-500"
+        tabIndex={0}
+        onPointerEnter={start}
+        onPointerLeave={stop}
+        onFocus={start}
+        onBlur={stop}
+      >
         <ellipse cx="200" cy="372" rx="140" ry="14" fill="#000000" opacity="0.45" />
         {FLOORS.map((f, i) => {
           const stage = Math.max(0, Math.min(3, t - (3 - i) * 2))
           return (
             <g key={i}>
               <polygon points={f.left} fill="#1e293b" stroke="#334155" strokeWidth="0.7" />
-              <polygon points={f.right} fill="#0f172a" stroke="#334155" strokeWidth="0.7" />
+              <polygon points={f.right} fill="#172033" stroke="#334155" strokeWidth="0.7" />
               <polygon points={f.top} fill="#334155" stroke="#475569" strokeWidth="0.7" />
               {f.windows.map((w, j) => (
                 <polygon
                   key={j}
                   points={w}
                   fill={BUILDING_COLORS[stage]}
-                  stroke={stage === 3 ? '#1e293b' : 'none'}
-                  strokeWidth={stage === 3 ? '0.6' : '0'}
-                  opacity={stage === 1 && (t + j) % 2 ? 0.55 : 1}
-                  style={{ transition: 'fill .5s' }}
+                  stroke={stage === 3 ? '#64748b' : 'none'}
+                  strokeWidth={stage === 3 ? '0.9' : '0'}
+                  opacity={stage === 1 && t % 2 ? 0.7 : 1}
+                  style={{ transition: 'fill .5s, opacity .5s' }}
                 />
               ))}
             </g>
@@ -219,7 +246,7 @@ function IsoBuilding() {
         {BUILDING_STAGE_NAMES.map((n, i) => (
           <span key={n} className="inline-flex items-center gap-1.5">
             <span
-              className={`h-2.5 w-2.5 rounded-sm ${i === 3 ? 'border border-slate-600' : ''}`}
+              className={`h-2.5 w-2.5 rounded-sm ${i === 3 ? 'border border-slate-500' : ''}`}
               style={{ background: BUILDING_COLORS[i] }}
               aria-hidden="true"
             />
@@ -227,6 +254,9 @@ function IsoBuilding() {
           </span>
         ))}
       </figcaption>
+      <p className="mt-1 text-center text-xs text-slate-500">
+        {hover ? 'Nobody inside: floors power down one by one…' : 'Hover over the building to leave it empty'}
+      </p>
     </figure>
   )
 }
