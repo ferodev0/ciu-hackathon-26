@@ -48,7 +48,15 @@ function buildRecommendationReason({
   occupied,
   capacity,
   freeSeats,
+  lang = 'en',
 }) {
+  if (lang === 'tr') {
+    const walkPart = `${walkMinutes} dk yürüyüş (${breakMinutes} dk ara için ${maxWalkMinutes} dk limit içinde)`
+    const sharePart = alreadyOccupied
+      ? `hâlihazırda kullanımda (${occupied}/${capacity}) olduğu için paylaşım enerji tasarrufu sağlar`
+      : `şu an boş (${freeSeats} boş koltuk; dolu odalardan sonra sıralandı)`
+    return `${walkPart}, ${freeSeats} boş koltuk, ${sharePart}`
+  }
   const walkPart = `${walkMinutes} min walk (within ${maxWalkMinutes} min limit for a ${breakMinutes}-min break)`
   const sharePart = alreadyOccupied
     ? `already occupied (${occupied}/${capacity}) so sharing saves energy`
@@ -100,7 +108,7 @@ export function buildConsolidationSuggestion(rooms, dayType) {
  * Finds and ranks reachable, open, comfortable rooms with at least one free seat.
  * Returns an array of ranked recommendations (empty list if none qualify).
  */
-export function findRooms({ breakMinutes, fromBuildingId = 'b-north' } = {}, providedRooms = null) {
+export function findRooms({ breakMinutes, fromBuildingId = 'b-north', lang = 'en' } = {}, providedRooms = null) {
   const { maxWalkMinutes } = validateFinderInput({ breakMinutes, fromBuildingId })
   const rooms = Array.isArray(providedRooms) ? providedRooms : getRooms()
 
@@ -145,6 +153,7 @@ export function findRooms({ breakMinutes, fromBuildingId = 'b-north' } = {}, pro
         occupied,
         capacity: room.capacity,
         freeSeats,
+        lang,
       }),
     })
   }

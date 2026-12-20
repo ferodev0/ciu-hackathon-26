@@ -391,18 +391,19 @@ function toSimulationSummary(state) {
   }
 }
 
-function refreshAnomalies(state, hydratedRooms) {
+function refreshAnomalies(state, hydratedRooms, lang = 'en') {
   const detected = detectAnomalies(
     hydratedRooms,
     formatClock(state.clockMinutes),
     state.anomalies || [],
+    lang,
   )
   state.anomalies = detected.map((anom) => {
-    if (anom.explanation) return anom
+    if (anom.explanation && lang === 'en') return anom
     const room = hydratedRooms.find((r) => r.id === anom.roomId) || null
     return {
       ...anom,
-      explanation: buildTemplateExplanation(anom, room),
+      explanation: buildTemplateExplanation(anom, room, lang),
       explanationSource: 'template',
     }
   })
@@ -764,10 +765,10 @@ export function getAnomalies() {
  * Run the deterministic Isolation Forest across all rooms and return flagged anomalies.
  * @returns {Anomaly[]}
  */
-export function scoreAnomalies() {
+export function scoreAnomalies({ lang = 'en' } = {}) {
   const state = loadState()
   const hydrated = state.rooms.map((r) => hydrateRoom(state, r))
-  refreshAnomalies(state, hydrated)
+  refreshAnomalies(state, hydrated, lang)
   writeStorage(state, { notify: false })
   return clone(state.anomalies)
 }
@@ -804,7 +805,7 @@ export function acknowledgeAnomaly({ id, role } = {}) {
  * @returns {Promise<ExplanationResult>}
  * @throws {Error} If anomaly id is missing or unknown.
  */
-export async function explainAnomaly(id) {
+export async function explainAnomaly(id, { lang = 'en' } = {}) {
   if (typeof id !== 'string' || !id.trim()) {
     throw new Error('Anomaly ID is required.')
   }
@@ -817,7 +818,7 @@ export async function explainAnomaly(id) {
 
   const rawRoom = state.rooms.find((r) => r.id === anomaly.roomId)
   const room = rawRoom ? hydrateRoom(state, rawRoom) : null
-  const result = await generateAnomalyExplanation(anomaly, room)
+  const result = await generateAnomalyExplanation(anomaly, room, lang)
 
   // Re-load state before saving in case the clock ticked while awaiting Ollama
   const latestState = loadState()
@@ -839,9 +840,9 @@ export async function explainAnomaly(id) {
  * @returns {FinderResult[]} Ranked eligible rooms, or an empty list if none are reachable.
  * @throws {Error} If breakMinutes is not an integer in 1..60 or fromBuildingId is unknown.
  */
-export function findRooms({ breakMinutes, fromBuildingId = 'b-north' } = {}) {
+export function findRooms({ breakMinutes, fromBuildingId = 'b-north', lang = 'en' } = {}) {
   const rooms = getRooms()
-  return finderFindRooms({ breakMinutes, fromBuildingId }, rooms)
+  return finderFindRooms({ breakMinutes, fromBuildingId, lang }, rooms)
 }
 
 /**
@@ -852,13 +853,13 @@ export function findRooms({ breakMinutes, fromBuildingId = 'b-north' } = {}) {
  * @returns {(FinderResult & { extraWalkMinutes: number, recommendedBreakMinutes: number, note: string }) | null}
  * @throws {Error} If breakMinutes is not an integer in 1..60 or fromBuildingId is unknown.
  */
-export function findNextBestRoom({ breakMinutes, fromBuildingId = 'b-north' } = {}) {
+export function findNextBestRoom({ breakMinutes, fromBuildingId = 'b-north', lang = 'en' } = {}) {
   // Reuse finder validation for breakMinutes and fromBuildingId
-  finderFindRooms({ breakMinutes, fromBuildingId }, [])
+  finderFindRooms({ breakMinutes, fromBuildingId, lang }, [])
 
   const maxWalk = Math.floor(breakMinutes / 2)
   const rooms = getRooms()
-  const allOpen = finderFindRooms({ breakMinutes: 60, fromBuildingId }, rooms)
+  const allOpen = finderFindRooms({ breakMinutes: 60, fromBuildingId, lang }, rooms)
   if (allOpen.length === 0) return null
 
   // Closest walk first, then already-occupied (share rooms), then more free seats
@@ -880,9 +881,13 @@ export function findNextBestRoom({ breakMinutes, fromBuildingId = 'b-north' } = 
     extraWalkMinutes,
     recommendedBreakMinutes,
     note:
-      extraWalkMinutes > 0
-        ? `Closest open room is ${best.walkMinutes} min away (${extraWalkMinutes} min over your ${maxWalk}-min limit). You would need at least ${recommendedBreakMinutes} min of break time under the half-break rule.`
-        : `Closest open room is ${best.walkMinutes} min away.`,
+      lang === 'tr'
+        ? extraWalkMinutes > 0
+          ? `En yakın açık oda ${best.walkMinutes} dk uzaklıkta (${maxWalk} dk limitinizden ${extraWalkMinutes} dk fazla). Yarı-ara kuralına göre en az ${recommendedBreakMinutes} dk ara gerekir.`
+          : `En yakın açık oda ${best.walkMinutes} dk uzaklıkta.`
+        : extraWalkMinutes > 0
+          ? `Closest open room is ${best.walkMinutes} min away (${extraWalkMinutes} min over your ${maxWalk}-min limit). You would need at least ${recommendedBreakMinutes} min of break time under the half-break rule.`
+          : `Closest open room is ${best.walkMinutes} min away.`,
   }
 }
 
@@ -901,7 +906,7 @@ export function findRoomsDetailed({ breakMinutes, fromBuildingId = 'b-north' } =
  * @returns {ImpactResult}
  * @throws {Error} If scenario or fromBuildingId is invalid.
  */
-export function getImpact({ scenario, fromBuildingId = 'b-north' } = {}) {
+export function getImpact({ scenario, fromBuildingId = 'b-north', lang = 'en' } = {}) {
   const state = loadState()
   const activeScenario = scenario || state.dayType
   if (!ALLOWED_DAY_TYPES.includes(activeScenario)) {
@@ -914,8 +919,8 @@ export function getImpact({ scenario, fromBuildingId = 'b-north' } = {}) {
   }
 
   const rooms = state.rooms.map((r) => hydrateRoom(state, r))
-  const finderA = finderFindRooms({ breakMinutes: 15, fromBuildingId }, rooms)
-  const finderB = finderFindRooms({ breakMinutes: 5, fromBuildingId }, rooms)
+  const finderA = finderFindRooms({ breakMinutes: 15, fromBuildingId, lang }, rooms)
+  const finderB = finderFindRooms({ breakMinutes: 5, fromBuildingId, lang }, rooms)
 
   return calculateImpact({
     scenario: activeScenario,
@@ -923,6 +928,7 @@ export function getImpact({ scenario, fromBuildingId = 'b-north' } = {}) {
     fromBuildingId,
     finderA,
     finderB,
+    lang,
   })
 }
 
@@ -1084,6 +1090,7 @@ export function triggerSimulatedCrisis({ preset } = {}) {
     recommendedAction: chosen.recommendedAction,
     roomId: room.id,
     roomName: room.name,
+    building: room.building,
     buildingName: room.buildingName,
     triggeredAt: formatClock(state.clockMinutes),
     simulated: true,
@@ -1142,13 +1149,17 @@ export function clearSimulatedCrisis() {
  * @returns {Promise<{ text: string, source: 'local-model' | 'template', intent: string, items: { title: string, subtitle: string, badge: string }[] }>}
  * @throws {Error} On empty/too-long question or invalid role.
  */
-export async function askAssistant({ question, role = 'student' } = {}) {
+export async function askAssistant({ question, role = 'student', lang = 'en' } = {}) {
   if (typeof question !== 'string') {
-    throw new Error('Please type a question.')
+    throw new Error(lang === 'tr' ? 'Lütfen bir soru yazın.' : 'Please type a question.')
   }
   const trimmed = question.trim()
   if (trimmed.length < 2 || trimmed.length > 200) {
-    throw new Error('Question must be between 2 and 200 characters.')
+    throw new Error(
+      lang === 'tr'
+        ? 'Soru 2 ile 200 karakter arasında olmalıdır.'
+        : 'Question must be between 2 and 200 characters.',
+    )
   }
   if (role !== 'student' && role !== 'staff') {
     throw new Error('Role must be "student" or "staff".')
@@ -1156,20 +1167,26 @@ export async function askAssistant({ question, role = 'student' } = {}) {
 
   const state = loadState()
   const rooms = state.rooms.map((r) => hydrateRoom(state, r))
-  const anomalies = clone(state.anomalies || [])
+  const anomalies = detectAnomalies(
+    rooms,
+    formatClock(state.clockMinutes),
+    state.anomalies || [],
+    lang,
+  )
   const clock = toSimulationSummary(state)
-  const impact = getImpact({ scenario: state.dayType, fromBuildingId: 'b-north' })
+  const impact = getImpact({ scenario: state.dayType, fromBuildingId: 'b-north', lang })
 
   const grounded = groundQuestion({
     question: trimmed,
     role,
     rooms,
     anomalies,
-    findRoomsFn: (opts) => finderFindRooms(opts, rooms),
+    findRoomsFn: (opts) => finderFindRooms({ ...opts, lang }, rooms),
     impact,
     clock,
     buildings: BUILDINGS,
+    lang,
   })
 
-  return phraseAssistantAnswer({ question: trimmed, grounded })
+  return phraseAssistantAnswer({ question: trimmed, grounded, lang })
 }

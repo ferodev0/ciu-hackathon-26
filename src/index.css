@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @layer base {
   html {
@@ -13,6 +14,11 @@
       sans-serif;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    color: #0f172a;
+    background-color: #f4f7f6;
+  }
+
+  html.dark {
     color: #f1f5f9;
     background-color: #020617;
   }
@@ -20,6 +26,10 @@
   body {
     margin: 0;
     min-height: 100vh;
+    background-color: #f4f7f6;
+  }
+
+  html.dark body {
     background-color: #020617;
   }
 

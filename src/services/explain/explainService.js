@@ -5,15 +5,47 @@
  * cleanly to a deterministic template and labels source as "template".
  */
 
+import { getLocalizedBuildingName } from '../../i18n/translations.js'
 import { ASSUMPTIONS } from '../config.js'
 
 /**
- * Build a clear, plain-English template explanation from an anomaly and room snapshot.
+ * Build a clear template explanation from an anomaly and room snapshot in English or Turkish.
  */
-export function buildTemplateExplanation(anomaly, room) {
-  const roomLabel = room ? `${room.name} (${room.buildingName || room.building})` : anomaly.roomName || anomaly.roomId
+export function buildTemplateExplanation(anomaly, room, lang = 'en') {
+  const buildingLabel = room
+    ? getLocalizedBuildingName(room.building, room.buildingName || room.building, lang)
+    : ''
+  const roomLabel = room
+    ? `${room.name} (${buildingLabel})`
+    : anomaly.roomName || anomaly.roomId
   const keys = Array.isArray(anomaly.featureKeys) ? anomaly.featureKeys : []
   const topReasons = Array.isArray(anomaly.topFeatures) ? anomaly.topFeatures : []
+
+  if (lang === 'tr') {
+    if (keys.includes('unexpectedAcEmptyKw')) {
+      const acKw = room
+        ? room.devices
+            .filter((d) => d.type === 'ac')
+            .reduce((sum, d) => sum + (Number(d.currentKw) || 0), 0)
+        : 0
+      return `${roomLabel} ${ASSUMPTIONS.offMinutes} dakikalık kapatma süresini aşmasına rağmen boş görünüyor, ancak klima hâlâ ${acKw.toFixed(2)} kW tüketiyor. Akıllı anahtarın kapatma komutunu kaçırıp kaçırmadığını veya içeride hâlâ biri olup olmadığını kontrol edin. (Şablon açıklaması)`
+    }
+
+    if (keys.includes('unexpectedEmptyKw')) {
+      const totalKw = room ? Number(room.reading?.totalKw) || 0 : 0
+      return `Kapı sayacı ${roomLabel} odasının boş olduğunu gösteriyor, ancak kapatma süresi geçmesine rağmen akıllı priz gücü ${totalKw.toFixed(2)} kW ile yüksek kalıyor. Açık kalan ekipman veya kaçırılan çıkış sayımı için odayı kontrol edin. (Şablon açıklaması)`
+    }
+
+    if (keys.includes('occupancyDisagreement')) {
+      const doorCount = room ? Number(room.reading?.doorCount) || 0 : 0
+      const wifiDevices = room ? Number(room.reading?.wifiDevices) || 0 : 0
+      const wifiEst = (wifiDevices / ASSUMPTIONS.wifiDevicesPerPerson).toFixed(1)
+      return `${roomLabel} odasında doluluk sensörleri uyuşmuyor: kapı sayacı ${doorCount} gösterirken, ${wifiDevices} anonim Wi-Fi cihazı yaklaşık ${wifiEst} kişiye işaret ediyor. Otomatik kapatma tetiklenmedi; gücü kesmeden önce odayı kontrol edin. (Şablon açıklaması)`
+    }
+
+    const summary = topReasons.length > 0 ? topReasons.join('; ') : `anomali skoru ${anomaly.score}`
+    return `${roomLabel} olağan dışı simüle enerji davranışı gösterdi (${summary}). Elle kapatma öncesinde tesis ekibine inceleme uyarısı iletildi. (Şablon açıklaması)`
+  }
 
   if (keys.includes('unexpectedAcEmptyKw')) {
     const acKw = room
@@ -72,14 +104,14 @@ export function cleanModelText(raw, maxSentences = 2) {
  * @param {object | null} room
  * @returns {Promise<{ text: string, source: 'local-model' | 'template' }>}
  */
-export async function generateAnomalyExplanation(anomaly, room) {
-  const fallbackText = buildTemplateExplanation(anomaly, room)
+export async function generateAnomalyExplanation(anomaly, room, lang = 'en') {
+  const fallbackText = buildTemplateExplanation(anomaly, room, lang)
 
   if (typeof fetch !== 'function') {
     return { text: fallbackText, source: 'template' }
   }
 
-  const cacheKey = `${anomaly.id}:${anomaly.score}:${(anomaly.featureKeys || []).join(',')}`
+  const cacheKey = `${lang}:${anomaly.id}:${anomaly.score}:${(anomaly.featureKeys || []).join(',')}`
   if (modelCache.has(cacheKey)) {
     return { text: modelCache.get(cacheKey), source: 'local-model' }
   }
@@ -87,14 +119,30 @@ export async function generateAnomalyExplanation(anomaly, room) {
     return inFlight.get(cacheKey)
   }
 
-  const factsWithoutTag = fallbackText.replace(/\s*\(Template explanation\)\s*$/i, '').trim()
-  const prompt = [
-    'Rewrite this building alert in 2 friendly, plain-English sentences for a campus staff member.',
-    'Sentence 1: say what looks wrong using the exact numbers given. Sentence 2: say what to check.',
-    'No jargon, no bullet points, no numbering, and do not put spaces inside decimal numbers.',
-    `Alert: ${factsWithoutTag}`,
-    'Plain-English alert:',
-  ].join('\n')
+  // Clean Turkish template directly when using tiny local models that struggle with Turkish rewriting
+  const isTinyModel = /:(?:0\.5b|1b|1\.5b)\b/i.test(ASSUMPTIONS.ollamaModel || '')
+  if (lang === 'tr' && isTinyModel) {
+    return { text: fallbackText, source: 'template' }
+  }
+
+  const factsWithoutTag = fallbackText
+    .replace(/\s*\((?:Template explanation|Şablon açıklaması)\)\s*$/i, '')
+    .trim()
+  const prompt =
+    lang === 'tr'
+      ? [
+          'Summarize the alert below in 2 clear, natural Turkish sentences for campus facilities staff.',
+          'Keep every room name and number exact. Output ONLY the 2 Turkish sentences, nothing else.',
+          `Alert: ${factsWithoutTag}`,
+          'Turkish summary:',
+        ].join('\n')
+      : [
+          'Rewrite this building alert in 2 friendly, plain-English sentences for a campus staff member.',
+          'Sentence 1: say what looks wrong using the exact numbers given. Sentence 2: say what to check.',
+          'No jargon, no bullet points, no numbering, and do not put spaces inside decimal numbers.',
+          `Alert: ${factsWithoutTag}`,
+          'Plain-English alert:',
+        ].join('\n')
 
   const task = (async () => {
     const controller = typeof AbortController === 'function' ? new AbortController() : null

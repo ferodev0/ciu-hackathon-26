@@ -65,12 +65,46 @@ function estimateSearchMinutesWithout(rooms, fromBuildingId) {
  *   finderB?: object[],
  * }} params
  */
+const ASSUMPTION_LABELS_TR = Object.freeze([
+  {
+    key: 'stages',
+    label: 'Kademeli kontrol gecikmeleri',
+    value: `${ASSUMPTIONS.warnMinutes} dk boşta uyarı, ${ASSUMPTIONS.reduceMinutes} dk azaltma, ${ASSUMPTIONS.offMinutes} dk kapatma`,
+  },
+  {
+    key: 'wifi',
+    label: 'Wi-Fi doluluk doğrulaması',
+    value: `Kişi başı ${ASSUMPTIONS.wifiDevicesPerPerson} anonim cihaz; fark > ${ASSUMPTIONS.occupancyMismatchThreshold} kişi ise uyuşmazlık işaretlenir`,
+  },
+  {
+    key: 'walking',
+    label: 'Oda Bulucu yürüyüş kuralı',
+    value: 'Tek yön yürüyüş süresi ara süresinin en fazla yarısı olmalıdır.',
+  },
+  {
+    key: 'emission',
+    label: 'Şebeke emisyon faktörü (tahmin)',
+    value: `kWh başına ${ASSUMPTIONS.emissionFactorKgPerKwh} kg CO2e (varsayılan)`,
+  },
+  {
+    key: 'aiServer',
+    label: 'Yerel YZ sunucu gücü',
+    value: `Sürekli ${ASSUMPTIONS.aiServerKw} kW (kampüs yenilenebilir enerjisiyle çalıştığı varsayılır; doğrulanmamış varsayım)`,
+  },
+  {
+    key: 'hardware',
+    label: 'Akıllı anahtarlar ve prizler',
+    value: 'Kurulu olduğu varsayılır; tüm anahtar durumları, sensörler ve okumalar simüle edilir',
+  },
+])
+
 export function calculateImpact({
   scenario = 'exam-week',
   rooms = [],
   fromBuildingId = 'b-north',
   finderA = [],
   finderB = [],
+  lang = 'en',
 }) {
   const openHours =
     scenario === 'normal'
@@ -116,19 +150,35 @@ export function calculateImpact({
   const studentMinutesWithA = topA ? topA.walkMinutes : studentMinutesWithout
   const studentMinutesSavedA = Math.max(0, studentMinutesWithout - studentMinutesWithA)
 
-  const scenarioALine = topA
-    ? `Scenario A (15-min break, estimate): recommended ${topA.name} (${topA.walkMinutes} min walk, ${topA.freeSeats} free seats) — ${topA.reason}.`
-    : 'Scenario A (15-min break, estimate): no open, comfortable room with a free seat within 7 min walk.'
+  const isTr = lang === 'tr'
 
-  const scenarioBLine = topB
-    ? `Scenario B (5-min break, estimate): narrowed to ${topB.name} (${topB.walkMinutes} min walk, ${topB.freeSeats} free seats) because only rooms within 2 min walk qualify.`
-    : 'Scenario B (5-min break, estimate): no open, comfortable room reachable within 2 min walk.'
+  const scenarioALine = isTr
+    ? topA
+      ? `Senaryo A (15 dk ara, tahmin): ${topA.name} önerildi (${topA.walkMinutes} dk yürüyüş, ${topA.freeSeats} boş koltuk) — ${topA.reason}.`
+      : 'Senaryo A (15 dk ara, tahmin): 7 dk yürüme mesafesinde boş koltuğu olan açık, konforlu oda yok.'
+    : topA
+      ? `Scenario A (15-min break, estimate): recommended ${topA.name} (${topA.walkMinutes} min walk, ${topA.freeSeats} free seats) — ${topA.reason}.`
+      : 'Scenario A (15-min break, estimate): no open, comfortable room with a free seat within 7 min walk.'
 
-  const studentBenefitLine = topA
-    ? `Student benefit (estimate): ${studentMinutesSavedA} min saved finding a seat (${studentMinutesWithA} min with Finder vs ${studentMinutesWithout} min checking rooms in order).`
-    : `Student benefit (estimate): avoids walking ${studentMinutesWithout} min only to find no suitable room.`
+  const scenarioBLine = isTr
+    ? topB
+      ? `Senaryo B (5 dk ara, tahmin): yalnızca 2 dk yürüme mesafesindeki odalar uygun olduğu için ${topB.name} seçildi (${topB.walkMinutes} dk yürüyüş, ${topB.freeSeats} boş koltuk).`
+      : 'Senaryo B (5 dk ara, tahmin): 2 dk yürüme mesafesinde ulaşılabilir açık, konforlu oda yok.'
+    : topB
+      ? `Scenario B (5-min break, estimate): narrowed to ${topB.name} (${topB.walkMinutes} min walk, ${topB.freeSeats} free seats) because only rooms within 2 min walk qualify.`
+      : 'Scenario B (5-min break, estimate): no open, comfortable room reachable within 2 min walk.'
 
-  const environmentalBenefitLine = `Environmental benefit (estimate): ${netKwhSaved} kWh/day saved (${percentSaved}% reduction, net of ${aiServerKwh} kWh local AI server), ~${co2eSavedKg} kg CO2e/day avoided.`
+  const studentBenefitLine = isTr
+    ? topA
+      ? `Öğrenci faydası (tahmin): koltuk bulmada ${studentMinutesSavedA} dk kazanç (Oda Bulucu ile ${studentMinutesWithA} dk vs odaları sırayla gezerek ${studentMinutesWithout} dk).`
+      : `Öğrenci faydası (tahmin): uygun oda bulamadan ${studentMinutesWithout} dk yürümeyi önler.`
+    : topA
+      ? `Student benefit (estimate): ${studentMinutesSavedA} min saved finding a seat (${studentMinutesWithA} min with Finder vs ${studentMinutesWithout} min checking rooms in order).`
+      : `Student benefit (estimate): avoids walking ${studentMinutesWithout} min only to find no suitable room.`
+
+  const environmentalBenefitLine = isTr
+    ? `Çevresel fayda (tahmin): günde ${netKwhSaved} kWh tasarruf (%${percentSaved} azalma, ${aiServerKwh} kWh yerel YZ sunucusu düşülerek), günde ~${co2eSavedKg} kg CO2e önlendi.`
+    : `Environmental benefit (estimate): ${netKwhSaved} kWh/day saved (${percentSaved}% reduction, net of ${aiServerKwh} kWh local AI server), ~${co2eSavedKg} kg CO2e/day avoided.`
 
   return {
     scenario,
@@ -158,9 +208,13 @@ export function calculateImpact({
       studentBenefit: studentBenefitLine,
       environmentalBenefit: environmentalBenefitLine,
     },
-    assumptions: ASSUMPTION_LABELS,
+    assumptions: isTr ? ASSUMPTION_LABELS_TR : ASSUMPTION_LABELS,
     aiServerNote: ASSUMPTIONS.aiServerRenewableAssumption
-      ? 'Assumed to run on campus renewable energy (unverified assumption).'
-      : 'Counted against standard grid electricity.',
+      ? isTr
+        ? 'Kampüs yenilenebilir enerjisiyle çalıştığı varsayılır (doğrulanmamış varsayım).'
+        : 'Assumed to run on campus renewable energy (unverified assumption).'
+      : isTr
+        ? 'Standart şebeke elektriğine göre hesaplandı.'
+        : 'Counted against standard grid electricity.',
   }
 }

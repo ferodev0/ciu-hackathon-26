@@ -51,10 +51,12 @@ export const stay = (roomId, minutes, role) =>
     const room = svc.requestStay({ roomId, minutes, role })
     return { until: stayEnd(room.activeStay) }
   })
-export const listAlerts = () => wrap(() => svc.scoreAnomalies())
+export const listAlerts = (lang = 'en') => wrap(() => svc.scoreAnomalies({ lang }))
 export const ack = (id, role) => wrap(() => svc.acknowledgeAnomaly({ id, role }))
-export const explain = (id) => wrap(() => svc.explainAnomaly(id)) // { text, source: 'local-model' | 'template' }
-export const searchRooms = (breakMinutes, fromBuildingId) => wrap(() => svc.findRooms({ breakMinutes, fromBuildingId }))
-export const nextBestRoom = (breakMinutes, fromBuildingId) => wrap(() => svc.findNextBestRoom({ breakMinutes, fromBuildingId }))
-export const impact = (scenario) => wrap(() => svc.getImpact({ scenario })) // scenario: 'normal' | 'exam-week' (optional)
+export const explain = (id, lang = 'en') => wrap(() => svc.explainAnomaly(id, { lang })) // { text, source: 'local-model' | 'template' }
+export const searchRooms = (breakMinutes, fromBuildingId, lang = 'en') =>
+  wrap(() => svc.findRooms({ breakMinutes, fromBuildingId, lang }))
+export const nextBestRoom = (breakMinutes, fromBuildingId, lang = 'en') =>
+  wrap(() => svc.findNextBestRoom({ breakMinutes, fromBuildingId, lang }))
+export const impact = (scenario, lang = 'en') => wrap(() => svc.getImpact({ scenario, lang })) // scenario: 'normal' | 'exam-week' (optional)
 export const assumptions = () => svc.getAssumptions() // { values, labels }

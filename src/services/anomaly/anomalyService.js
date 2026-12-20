@@ -9,19 +9,31 @@ import { IsolationForest, createSeededRng } from './isolationForest.js'
 const FEATURE_META = [
   {
     key: 'unexpectedEmptyKw',
-    format: (raw) => `Unexpected power after shutoff window (${raw.toFixed(2)} kW)`,
+    format: (raw, lang = 'en') =>
+      lang === 'tr'
+        ? `Kapatma süresi sonrası beklenmeyen güç (${raw.toFixed(2)} kW)`
+        : `Unexpected power after shutoff window (${raw.toFixed(2)} kW)`,
   },
   {
     key: 'unexpectedAcEmptyKw',
-    format: (raw) => `Air conditioning running in an empty room (${raw.toFixed(2)} kW)`,
+    format: (raw, lang = 'en') =>
+      lang === 'tr'
+        ? `Boş odada klima çalışıyor (${raw.toFixed(2)} kW)`
+        : `Air conditioning running in an empty room (${raw.toFixed(2)} kW)`,
   },
   {
     key: 'occupancyDisagreement',
-    format: (raw) => `Door counter vs Wi-Fi count mismatch (${raw.toFixed(1)} people)`,
+    format: (raw, lang = 'en') =>
+      lang === 'tr'
+        ? `Kapı sayacı ile Wi-Fi sayımı uyuşmazlığı (${raw.toFixed(1)} kişi)`
+        : `Door counter vs Wi-Fi count mismatch (${raw.toFixed(1)} people)`,
   },
   {
     key: 'excessKwRatio',
-    format: (raw) => `Power draw higher than expected for room state (+${Math.round(raw * 100)}%)`,
+    format: (raw, lang = 'en') =>
+      lang === 'tr'
+        ? `Oda durumuna göre beklenenden yüksek güç (+%${Math.round(raw * 100)})`
+        : `Power draw higher than expected for room state (+${Math.round(raw * 100)}%)`,
   },
 ]
 
@@ -159,7 +171,7 @@ function getTrainedModel(seed = ASSUMPTIONS.randomSeed) {
 /**
  * Score a single room and return its anomaly score and top contributing features.
  */
-export function scoreRoom(room, seed = ASSUMPTIONS.randomSeed) {
+export function scoreRoom(room, seed = ASSUMPTIONS.randomSeed, lang = 'en') {
   const { forest, stats } = getTrainedModel(seed)
   const raw = extractRoomFeatures(room)
   const scaled = standardize(raw, stats)
@@ -167,7 +179,7 @@ export function scoreRoom(room, seed = ASSUMPTIONS.randomSeed) {
 
   const ranked = FEATURE_META.map((meta, idx) => ({
     key: meta.key,
-    label: meta.format(raw[idx]),
+    label: meta.format(raw[idx], lang),
     raw: raw[idx],
     z: scaled[idx],
   }))
@@ -188,12 +200,12 @@ export function scoreRoom(room, seed = ASSUMPTIONS.randomSeed) {
  * Score all rooms and return anomaly records for flagged rooms (preserving existing
  * acknowledged status and explanations when already recorded).
  */
-export function detectAnomalies(rooms, currentTime, existingAnomalies = []) {
+export function detectAnomalies(rooms, currentTime, existingAnomalies = [], lang = 'en') {
   const byRoom = new Map(existingAnomalies.map((item) => [item.roomId, item]))
   const results = []
 
   for (const room of rooms) {
-    const evaluation = scoreRoom(room)
+    const evaluation = scoreRoom(room, ASSUMPTIONS.randomSeed, lang)
     if (!evaluation.isAnomaly) continue
 
     const previous = byRoom.get(room.id)
@@ -208,7 +220,10 @@ export function detectAnomalies(rooms, currentTime, existingAnomalies = []) {
       explanation: previous?.explanation || '',
       explanationSource: previous?.explanationSource || 'template',
       status: previous?.status === 'acknowledged' ? 'acknowledged' : 'open',
-      notified: 'Facilities notified (simulated)',
+      notified:
+        lang === 'tr'
+          ? 'Tesis ekibine bildirildi (simülasyon)'
+          : 'Facilities notified (simulated)',
     })
   }
 
