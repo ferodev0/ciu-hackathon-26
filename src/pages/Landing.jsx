@@ -318,18 +318,33 @@ function PreviewMock() {
 
 export default function Landing({ onEnter }) {
   const { t } = useLang()
+  // The header blends into the page at the top and gets a backdrop + line once scrolled.
+  const [scrolled, setScrolled] = useState(false)
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 8)
+    onScroll()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [])
   const enter = () => {
     if (typeof onEnter === 'function') onEnter()
   }
 
   return (
-    <div className="relative min-h-screen overflow-x-hidden bg-gradient-to-b from-emerald-50 via-white to-slate-50 text-slate-900 dark:bg-slate-950 dark:bg-[radial-gradient(1200px_520px_at_50%_-120px,rgba(16,185,129,0.16),transparent_65%)] dark:text-slate-100">
+    <div className="relative min-h-screen overflow-x-clip bg-gradient-to-b from-emerald-50 via-white to-slate-50 text-slate-900 dark:bg-slate-950 dark:bg-[radial-gradient(1200px_520px_at_50%_-120px,rgba(16,185,129,0.16),transparent_65%)] dark:text-slate-100">
       <style>{ANIMATION_CSS}</style>
       <div className="pointer-events-none absolute inset-x-0 top-0 h-[640px] overflow-hidden" aria-hidden="true">
         <div className="ceg-float absolute -left-24 top-24 h-72 w-72 rounded-full bg-emerald-300/30 dark:bg-emerald-500/15 blur-3xl" />
         <div className="ceg-float-slow absolute -right-20 top-40 h-80 w-80 rounded-full bg-sky-300/30 dark:bg-sky-500/10 blur-3xl" />
       </div>
-      <header className="relative mx-auto flex max-w-6xl items-center justify-between px-4 py-4">
+      <header
+        className={`sticky top-0 z-40 border-b transition-[background-color,border-color,backdrop-filter] duration-150 ${
+          scrolled
+            ? 'border-slate-200/70 bg-white/75 backdrop-blur-md dark:border-slate-800/70 dark:bg-slate-950/70'
+            : 'border-transparent bg-transparent'
+        }`}
+      >
+        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3">
         <div className="flex items-center gap-2 font-bold tracking-tight dark:tracking-tight dark:text-slate-100">
           <span className="grid h-8 w-8 place-items-center rounded-lg bg-emerald-600 text-white dark:text-white dark:shadow-sm dark:shadow-emerald-950/50">
             <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">
@@ -348,6 +363,7 @@ export default function Landing({ onEnter }) {
         >
           {t('land.signIn')}
         </button>
+        </div>
         </div>
       </header>
 
@@ -467,6 +483,7 @@ export default function Landing({ onEnter }) {
 
       <footer className="border-t border-slate-200 dark:border-slate-800 px-4 py-6 text-center text-xs text-slate-500 dark:text-slate-400">
         {t('land.footer')}
+        <span className="mt-1 block">EUL Mouflons - Ferhat Cemoğlu · Sinem Birinci · Furkan Akdağ</span>
       </footer>
     </div>
   )
