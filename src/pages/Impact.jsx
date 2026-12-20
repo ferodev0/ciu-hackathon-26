@@ -66,7 +66,7 @@ function CopyLine({ title, text }) {
         <button
           type="button"
           onClick={copy}
-          className="rounded-lg border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:text-slate-100 dark:hover:bg-slate-700"
+          className="rounded-lg border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:text-slate-100 dark:hover:bg-slate-700"
         >
           {t('impact.copy')}
         </button>

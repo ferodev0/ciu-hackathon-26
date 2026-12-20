@@ -43,7 +43,7 @@ export default function OperatorDashboard({ clock, control }) {
         <div className="flex flex-wrap items-center gap-4">
           <div className="flex items-center gap-3.5">
             <div className="rounded-xl bg-slate-900 dark:border dark:border-slate-700 dark:bg-slate-950 px-4 py-2.5 text-white dark:text-slate-100 shadow-xs">
-              <div className="flex items-center gap-1.5 text-[10px] font-semibold tracking-wider text-slate-300 dark:text-slate-400 uppercase">
+              <div className="flex items-center gap-1.5 text-[11px] font-semibold tracking-wider text-slate-300 dark:text-slate-400 uppercase">
                 <span
                   className={`h-1.5 w-1.5 rounded-full ${clock.running ? 'bg-emerald-400' : 'bg-slate-500'}`}
                   aria-hidden="true"
@@ -101,7 +101,7 @@ export default function OperatorDashboard({ clock, control }) {
                   type="button"
                   onClick={() => run({ speed: s })}
                   aria-pressed={clock.speed === s}
-                  className={`rounded-lg px-2.5 py-1 text-xs font-bold tabular-nums sm:px-3 sm:text-sm ${
+                  className={`rounded-lg px-2.5 py-1.5 text-xs font-bold tabular-nums sm:px-3 sm:text-sm ${
                     clock.speed === s
                       ? 'bg-white text-emerald-700 shadow-2xs dark:bg-slate-800 dark:text-emerald-400 dark:shadow-xs ring-1 ring-slate-200 dark:ring-slate-700'
                       : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
@@ -118,7 +118,7 @@ export default function OperatorDashboard({ clock, control }) {
               <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">{t('dash.occupancy')}</p>
               <p className="text-xl font-bold tabular-nums text-slate-900 dark:text-slate-100 sm:text-2xl">
                 {totalPeople}
-                <span className="ml-1 text-xs font-normal text-slate-400">/ {totalCapacity}</span>
+                <span className="ml-1 text-xs font-normal text-slate-500 dark:text-slate-400">/ {totalCapacity}</span>
               </p>
             </div>
             <div className="h-8 w-px bg-slate-200 dark:bg-slate-800" aria-hidden="true" />

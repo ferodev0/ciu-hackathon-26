@@ -90,23 +90,96 @@ function translateTail(t) {
     )
 }
 
-// Turkish questions for the Ask AI box: the service understands English keywords only, so
-// English hints are appended to what the user typed (the user still sees only their own text).
-const HINTS = [
-  [/uyar[ıi]|alarm|sorun|arıza/i, 'alerts'],
-  [/güç|enerji|elektrik|tasarruf|kwh/i, 'power energy savings'],
-  [/gizlilik|mahremiyet|kişisel/i, 'privacy'],
-  [/kal\b|uzat|kapan|kural|kademe|projeksiyon/i, 'stay rules stages'],
-  [/oda|çalış|koltuk|yer\b|mola|en iyi|boş/i, 'best study room'],
-  [/kuzey/i, 'north'],
-  [/doğu/i, 'east annex'],
-  [/merkez|atriyum/i, 'central atrium'],
+// Turkish questions for the Ask AI box. The grounding service only understands English
+// keywords, so a Turkish question is turned into ONE canonical English question that keeps
+// the facts that matter (room name, break length, starting building). This is rule based:
+// no model and no network, so it behaves the same on the live site. The user still sees
+// only what they typed.
+const fold = (s) =>
+  s
+    .toLocaleLowerCase('tr')
+    .replace(/ı/g, 'i')
+    .replace(/ş/g, 's')
+    .replace(/ğ/g, 'g')
+    .replace(/ü/g, 'u')
+    .replace(/ö/g, 'o')
+    .replace(/ç/g, 'c')
+    .replace(/[’'`]/g, ' ')
+
+const NUMBER_WORDS = [
+  [/\bkirk bes\b/, 45],
+  [/\bon bes\b/, 15],
+  [/\byirmi bes\b/, 25],
+  [/\bbir bucuk saat\b/, 60],
+  [/\byarim saat\b/, 30],
+  [/\bbir saat\b/, 60],
+  [/\bbes\b/, 5],
+  [/\bon\b/, 10],
+  [/\byirmi\b/, 20],
+  [/\botuz\b/, 30],
+  [/\bkirk\b/, 40],
+  [/\baltmis\b/, 60],
 ]
 
-export function questionForService(q) {
-  const base = q.replace(/(\d+)\s*(dk|dakika)/gi, '$1 min')
-  const hints = HINTS.filter(([re]) => re.test(q)).map(([, h]) => h)
-  return hints.length ? `${base} ${hints.join(' ')}` : base
+function breakMinutes(f) {
+  const digits = f.match(/\b(\d{1,3})\s*(dk\w*|dak\w*|min\w*|saat\w*|sa)\b/)
+  if (digits) {
+    const n = Number(digits[1])
+    const mins = /^(saat|sa$)/.test(digits[2]) ? n * 60 : n
+    return Math.min(60, Math.max(1, mins))
+  }
+  if (/\b(saat|dakika|dk|mola)\b/.test(f)) {
+    for (const [re, n] of NUMBER_WORDS) if (re.test(f)) return n
+  }
+  if (/\b(kisa|hizli|azicik|biraz)\b/.test(f)) return 5
+  return 15
+}
+
+function startBuilding(f) {
+  if (/\b(dogu|ek bina|pine)/.test(f)) return 'East Annex'
+  if (/\b(merkez|atriyum|olive)/.test(f)) return 'Central Atrium'
+  if (/\b(kuzey|cedar)/.test(f)) return 'North Hall'
+  return null
+}
+
+export function questionForService(q, lang = 'tr') {
+  if (lang !== 'tr') return q
+  const f = fold(q)
+  const room = q.match(/\b([A-Za-zÇĞİÖŞÜçğıöşü]{3,})\s*(\d{3})\b/)
+
+  // 1. A named room ("Olive 201 durumu"); asking for alternatives falls through to the finder.
+  if (room && !/\b(alternatif|baska|en iyi|bul|oner|yakin)/.test(f)) {
+    return `What is the status of ${room[1]} ${room[2]}?`
+  }
+  // 2. Privacy and personal data
+  if (/gizlilik|mahremiyet|kisisel|\bveri\b|mac adres|takip|anonim|izleniyor/.test(f)) {
+    return 'How is student privacy protected?'
+  }
+  // 3. Alerts and faults
+  if (/\buyari|alarm|sorun|ariza|anomali|kriz|hata|tutarsiz|uyusmuyor|acik kal|takil/.test(f)) {
+    return 'Which rooms have open alerts right now?'
+  }
+  // 4. Power, energy, savings
+  if (/\bguc|enerji|elektrik|tasarruf|kwh|karbon|co2|tuketim|israf|maliyet|etki/.test(f)) {
+    return /tasarruf|karbon|co2|israf|etki/.test(f)
+      ? 'How much energy can the campus save?'
+      : 'How much power is the campus using?'
+  }
+  // 5. How the Stay button works
+  if (/\bkal\b|\bkal tus|uzat|\bsure\b.*\b(uzat|ekle)|\bkapanmasin/.test(f)) {
+    return 'How does the Stay button work?'
+  }
+  // 6. How staged control works
+  if (/kademe|asama|nasil (calis|kapa)|kapatma|kapan(ir|iyor)|kural|projeksiyon|arizada|fail/.test(f)) {
+    return 'How does staged shutoff work?'
+  }
+  // 7. Study room / break
+  if (/\b(oda|odalar|calisma|koltuk|masa|yer|mola|bosluk|bos|sessiz|ders)/.test(f)) {
+    const from = startBuilding(f)
+    return `Best study room for a ${breakMinutes(f)}-min break${from ? ` from ${from}` : ''}?`
+  }
+  // Unknown: let the service handle it (students get the room finder, staff the overview).
+  return q.replace(/(\d+)\s*(dk|dakika)/gi, '$1 min')
 }
 
 // [pattern, replacement function]. Order matters: the first match wins.

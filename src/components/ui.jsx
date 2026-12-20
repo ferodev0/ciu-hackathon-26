@@ -68,7 +68,7 @@ export function SimulatedBadge({ children }) {
 export function EstimateTag() {
   const { t } = useLang()
   return (
-    <span className="ml-1.5 inline-block rounded-md bg-slate-100 dark:border dark:border-slate-700 dark:bg-slate-800 px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-slate-500 dark:text-slate-300 uppercase">
+    <span className="ml-1.5 inline-block rounded-md bg-slate-100 dark:border dark:border-slate-700 dark:bg-slate-800 px-1.5 py-0.5 text-[11px] font-semibold tracking-wide text-slate-500 dark:text-slate-300 uppercase">
       {t('common.estimate')}
     </span>
   )

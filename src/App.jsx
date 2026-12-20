@@ -1,4 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import RoleGate from './pages/RoleGate.jsx'
+import { navigate, parseHash, useHash } from './components/route.js'
 import AppShell from './pages/AppShell.jsx'
 import { useLang } from './components/i18n.js'
 import { questionForService } from './components/dataText.js'
@@ -75,7 +77,7 @@ function SimulatedCrisisWidget() {
         <section
           role="alert"
           aria-live="assertive"
-          className="w-[26rem] max-w-full rounded-2xl border border-red-300 bg-white dark:border-red-500/40 dark:bg-slate-900 p-4 dark:text-slate-100 shadow-2xl dark:shadow-black/60 ring-1 ring-red-100 dark:ring-red-500/20 sm:p-5"
+          className="max-h-[calc(100dvh-5.5rem)] w-[26rem] max-w-full overflow-y-auto rounded-2xl border border-red-300 bg-white dark:border-red-500/40 dark:bg-slate-900 p-4 dark:text-slate-100 shadow-2xl dark:shadow-black/60 ring-1 ring-red-100 dark:ring-red-500/20 sm:p-5"
         >
           <div className="flex items-start justify-between gap-3">
             <div>
@@ -95,7 +97,7 @@ function SimulatedCrisisWidget() {
               type="button"
               onClick={() => setExpanded(false)}
               aria-label={t('w.minimizeAria')}
-              className="rounded-lg px-2 py-1 text-base leading-none font-semibold text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-100"
+              className="rounded-lg px-2.5 py-1.5 text-base leading-none font-semibold text-slate-500 dark:text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-100"
             >
               ×
             </button>
@@ -151,7 +153,7 @@ function SimulatedCrisisWidget() {
                 <div className="flex items-center justify-between gap-2">
                   <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">{t('w.aiExp')}</p>
                   <span
-                    className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                    className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
                       shownSource === 'local-model'
                         ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300 dark:ring-1 dark:ring-emerald-500/30'
                         : 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:ring-1 dark:ring-slate-700'
@@ -183,7 +185,7 @@ function SimulatedCrisisWidget() {
                   <div className="flex items-center justify-between text-[11px] text-slate-600 dark:text-slate-300">
                     <span className="font-medium">
                       {confidence.text}{' '}
-                      <span className="text-slate-400">(Isolation Forest)</span>
+                      <span className="text-slate-500 dark:text-slate-400">(Isolation Forest)</span>
                     </span>
                     <span className="font-medium text-emerald-700 dark:text-emerald-400">
                       {d('Facilities notified (simulated)')}
@@ -286,7 +288,7 @@ const QUICK_PROMPTS = {
 }
 
 function AskCampusAIWidget({ role }) {
-  const { t, d } = useLang()
+  const { t, d, lang } = useLang()
   const promptGroup = role === 'staff' ? 'staff' : role === 'student' ? 'student' : 'guest'
   const effectiveRole = role === 'staff' ? 'staff' : 'student'
   const [open, setOpen] = useState(false)
@@ -305,7 +307,7 @@ function AskCampusAIWidget({ role }) {
     setLoading(true)
     setInput(q)
     try {
-      const res = await askAssistant({ question: serviceQuestion ?? questionForService(q), role: effectiveRole })
+      const res = await askAssistant({ question: serviceQuestion ?? questionForService(q, lang), role: effectiveRole })
       setReply({ question: q, ...res })
     } catch (err) {
       setError(err instanceof Error ? d(err.message) : t('w.noAnswer'))
@@ -327,13 +329,13 @@ function AskCampusAIWidget({ role }) {
       {open && (
         <section
           aria-label={t('w.askAria')}
-          className="w-[24rem] max-w-full rounded-2xl border border-emerald-200 bg-white dark:border-emerald-500/35 dark:bg-slate-900 p-4 dark:text-slate-100 shadow-2xl dark:shadow-black/60 ring-1 ring-emerald-100 dark:ring-emerald-500/15"
+          className="max-h-[calc(100dvh-5.5rem)] w-[24rem] max-w-full overflow-y-auto rounded-2xl border border-emerald-200 bg-white dark:border-emerald-500/35 dark:bg-slate-900 p-4 dark:text-slate-100 shadow-2xl dark:shadow-black/60 ring-1 ring-emerald-100 dark:ring-emerald-500/15"
         >
           <div className="flex items-start justify-between gap-2">
             <div>
               <div className="flex items-center gap-1.5">
                 <h2 className="text-sm font-bold text-slate-900 dark:text-slate-50">{t('w.askTitle')}</h2>
-                <span className="rounded-full bg-emerald-50 dark:bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-800 dark:text-emerald-300 ring-1 ring-emerald-200 dark:ring-emerald-500/30">
+                <span className="rounded-full bg-emerald-50 dark:bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 dark:text-emerald-300 ring-1 ring-emerald-200 dark:ring-emerald-500/30">
                   {t('w.local')}
                 </span>
               </div>
@@ -345,7 +347,7 @@ function AskCampusAIWidget({ role }) {
               type="button"
               onClick={() => setOpen(false)}
               aria-label={t('w.closeAria')}
-              className="rounded-lg px-2 py-1 text-base leading-none font-semibold text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-100"
+              className="rounded-lg px-2.5 py-1.5 text-base leading-none font-semibold text-slate-500 dark:text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-100"
             >
               ×
             </button>
@@ -398,7 +400,7 @@ function AskCampusAIWidget({ role }) {
                   “{reply.question}”
                 </span>
                 <span
-                  className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                  className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
                     reply.source === 'local-model'
                       ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300 dark:ring-1 dark:ring-emerald-500/30'
                       : 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:ring-1 dark:ring-slate-700'
@@ -429,7 +431,7 @@ function AskCampusAIWidget({ role }) {
             </div>
           )}
 
-          <p className="mt-2.5 text-[10px] leading-snug text-slate-400">
+          <p className="mt-2.5 text-[11px] leading-snug text-slate-500 dark:text-slate-400">
             {t('w.footer')}
           </p>
         </section>
@@ -451,23 +453,31 @@ function AskCampusAIWidget({ role }) {
 }
 
 export default function App() {
-  const [started, setStarted] = useState(false)
-  const [role, setRole] = useState(null)
+  const hash = useHash()
+  const route = parseHash(hash)
 
-  if (!started) {
-    return <Landing onEnter={() => setStarted(true)} />
+  // Normalise unknown paths (e.g. #/student/alerts or #/foo) without adding a history entry.
+  useEffect(() => {
+    if (route.fixed) navigate(route, { replace: true })
+  }, [route.fixed, route.view, route.role, route.tab]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (route.view === 'landing') {
+    return <Landing onEnter={() => navigate({ view: 'gate' })} />
   }
+
+  const goHome = () => navigate({ view: 'landing' })
 
   return (
     <>
-      <AppShell
-        onRoleChange={setRole}
-        onHome={() => {
-          setStarted(false)
-          setRole(null)
-        }}
-      />
-      <AskCampusAIWidget key={role || 'guest'} role={role} />
+      {route.view === 'gate' ? (
+        <RoleGate
+          onHome={goHome}
+          onChoose={(r) => navigate({ view: 'app', role: r, tab: r === 'staff' ? 'dashboard' : 'finder' })}
+        />
+      ) : (
+        <AppShell role={route.role} tab={route.tab} onHome={goHome} />
+      )}
+      <AskCampusAIWidget key={route.role || 'guest'} role={route.role || null} />
       <SimulatedCrisisWidget />
     </>
   )

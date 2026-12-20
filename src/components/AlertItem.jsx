@@ -107,7 +107,7 @@ export default function AlertItem({ alert, role, onChanged }) {
             <p className="text-sm leading-relaxed text-slate-800 dark:text-slate-200">{d(explanation.text)}</p>
             <div className="mt-2 flex items-center gap-2">
               <span
-                className={`rounded-full px-2 py-0.5 text-[10px] font-semibold dark:ring-1 dark:ring-inset ${
+                className={`rounded-full px-2 py-0.5 text-[11px] font-semibold dark:ring-1 dark:ring-inset ${
                   explanation.source === 'local-model'
                     ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300 dark:ring-emerald-500/30'
                     : 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:ring-slate-700'

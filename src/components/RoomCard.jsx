@@ -38,7 +38,7 @@ export default function RoomCard({ room }) {
             <span className="text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-100">{room.people}</span>
             <span className="ml-1 text-xs text-slate-500 dark:text-slate-400">/ {room.capacity} {t('room.people')}</span>
           </p>
-          <span className="text-[11px] font-medium tabular-nums text-slate-400">{fillPct}%</span>
+          <span className="text-[11px] font-medium tabular-nums text-slate-500 dark:text-slate-400">{fillPct}%</span>
         </div>
         <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
           <div
@@ -48,7 +48,7 @@ export default function RoomCard({ room }) {
             style={{ width: `${fillPct}%` }}
           />
         </div>
-        <p className="mt-1 text-[11px] text-slate-400">{t('room.source', { s: d(room.source) })}</p>
+        <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">{t('room.source', { s: d(room.source) })}</p>
       </div>
 
       {isUnexpectedPower && (
@@ -72,7 +72,7 @@ export default function RoomCard({ room }) {
                 aria-hidden="true"
               />
               <span className="truncate">{t(`dev.${dev.type}`)}</span>
-              <span className="text-[11px] text-slate-400">({t(`devstate.${dev.state}`)})</span>
+              <span className="text-[11px] text-slate-500 dark:text-slate-400">({t(`devstate.${dev.state}`)})</span>
             </span>
             <span className="shrink-0 font-medium tabular-nums text-slate-700 dark:text-slate-200">
               {dev.currentKw.toFixed(2)} kW

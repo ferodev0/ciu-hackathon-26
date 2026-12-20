@@ -92,8 +92,8 @@ export default function RoomPanel({ role }) {
                       }`}
                     />
                     <span
-                      className={`block text-center text-[10px] font-semibold ${
-                        isActive ? 'text-slate-900 dark:text-slate-100' : 'text-slate-400'
+                      className={`block text-center text-[11px] font-semibold ${
+                        isActive ? 'text-slate-900 dark:text-slate-100' : 'text-slate-500 dark:text-slate-400'
                       }`}
                     >
                       {t(`stage.${meta.label}`)}

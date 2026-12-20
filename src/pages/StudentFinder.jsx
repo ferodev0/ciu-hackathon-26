@@ -163,7 +163,7 @@ export default function StudentFinder() {
             <Card className="border-amber-300 bg-white dark:border-amber-500/50 dark:bg-slate-900 ring-1 ring-amber-200/80 dark:ring-amber-500/25">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <span className="mb-1.5 inline-block rounded-full bg-amber-100 dark:bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-bold tracking-wide text-amber-900 uppercase dark:text-amber-300 dark:uppercase dark:ring-1 dark:ring-amber-500/30">
+                  <span className="mb-1.5 inline-block rounded-full bg-amber-100 dark:bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-bold tracking-wide text-amber-900 uppercase dark:text-amber-300 dark:uppercase dark:ring-1 dark:ring-amber-500/30">
                     {t('sf.nextBest', { n: suggestion.room.extraWalkMinutes })}
                   </span>
                   <p className="truncate text-lg font-bold text-slate-900 dark:text-slate-100">
@@ -214,7 +214,7 @@ export default function StudentFinder() {
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     {isBest && (
-                      <span className="mb-1.5 inline-block rounded-full bg-emerald-600 px-2.5 py-0.5 text-[10px] font-bold tracking-wide text-white uppercase">
+                      <span className="mb-1.5 inline-block rounded-full bg-emerald-600 px-2.5 py-0.5 text-[11px] font-bold tracking-wide text-white uppercase">
                         {t('sf.best')}
                       </span>
                     )}

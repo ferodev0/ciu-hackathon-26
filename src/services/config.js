@@ -45,6 +45,8 @@ export const ASSUMPTIONS = Object.freeze({
   // Optional local Ollama language model endpoint (no npm package; falls back to template)
   ollamaUrl: env.VITE_OLLAMA_URL || 'http://localhost:11434',
   ollamaModel: env.VITE_OLLAMA_MODEL || 'qwen2.5:0.5b',
+  // Dev server: on unless VITE_OLLAMA_DISABLED=true. Production build: only if VITE_OLLAMA_URL is set.
+  ollamaEnabled: env.DEV ? env.VITE_OLLAMA_DISABLED !== 'true' : Boolean(env.VITE_OLLAMA_URL),
   ollamaTimeoutMs: 30000,
 })
 

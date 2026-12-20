@@ -12,6 +12,7 @@ const MESSAGES = {
     ...TAB_EN,
     'common.simulated': 'SIMULATED',
     'lang.switch': 'Switch to Turkish',
+    'doc.title': 'Campus Energy Guard – Smart campus energy (simulated prototype)',
     'theme.toLight': 'Switch to light theme',
     'theme.toDark': 'Switch to dark theme',
     'brand.back': 'Back to landing page',
@@ -132,6 +133,7 @@ const MESSAGES = {
     ...TAB_TR,
     'common.simulated': 'SİMÜLASYON',
     'lang.switch': 'İngilizceye geç',
+    'doc.title': 'Campus Energy Guard – Akıllı kampüs enerjisi (simüle prototip)',
     'theme.toLight': 'Açık temaya geç',
     'theme.toDark': 'Koyu temaya geç',
     'brand.back': 'Açılış sayfasına dön',
@@ -264,7 +266,10 @@ function current() {
 }
 
 function apply() {
-  if (typeof document !== 'undefined') document.documentElement.lang = current()
+  if (typeof document !== 'undefined') {
+    document.documentElement.lang = current()
+    document.title = MESSAGES[current()]['doc.title']
+  }
 }
 
 export function setLang(lang) {

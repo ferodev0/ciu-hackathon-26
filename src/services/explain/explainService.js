@@ -6,6 +6,7 @@
  */
 
 import { ASSUMPTIONS } from '../config.js'
+import { markOllamaDown, ollamaAvailable } from './ollamaState.js'
 
 /**
  * Build a clear, plain-English template explanation from an anomaly and room snapshot.
@@ -75,7 +76,7 @@ export function cleanModelText(raw, maxSentences = 2) {
 export async function generateAnomalyExplanation(anomaly, room) {
   const fallbackText = buildTemplateExplanation(anomaly, room)
 
-  if (typeof fetch !== 'function') {
+  if (typeof fetch !== 'function' || !ollamaAvailable()) {
     return { text: fallbackText, source: 'template' }
   }
 
@@ -135,6 +136,7 @@ export async function generateAnomalyExplanation(anomaly, room) {
       modelCache.set(cacheKey, text)
       return { text, source: 'local-model' }
     } catch {
+      markOllamaDown()
       return { text: fallbackText, source: 'template' }
     } finally {
       if (timeoutId !== null) {

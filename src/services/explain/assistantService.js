@@ -7,6 +7,7 @@
 
 import { ASSUMPTIONS } from '../config.js'
 import { cleanModelText } from './explainService.js'
+import { markOllamaDown, ollamaAvailable } from './ollamaState.js'
 
 const assistantCache = new Map()
 
@@ -206,7 +207,7 @@ export async function phraseAssistantAnswer({ question, grounded }) {
     items: grounded.items,
   }
 
-  if (typeof fetch !== 'function') return fallback
+  if (typeof fetch !== 'function' || !ollamaAvailable()) return fallback
 
   const cacheKey = `${question.trim().toLowerCase()}|${grounded.facts}`
   if (assistantCache.has(cacheKey)) {
@@ -264,6 +265,7 @@ export async function phraseAssistantAnswer({ question, grounded }) {
       items: grounded.items,
     }
   } catch {
+    markOllamaDown()
     return fallback
   } finally {
     if (timeoutId !== null) clearTimeout(timeoutId)
