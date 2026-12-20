@@ -29,3 +29,8 @@ Screens (`src/pages/`, `src/components/`) import only from `src/services/dataSer
 - `src/services/anomaly/` — deterministic Isolation Forest implementation (from scratch, no ML library)
 - `src/services/explain/` — local Ollama `fetch` explanation with template fallback
 - `src/services/impact/` — with vs without estimates and `Project_Summary.pdf` copy-ready texts
+
+## License
+
+Copyright © 2026 Campus Energy Guard Authors. **All Rights Reserved.**  
+See [LICENSE](./LICENSE) for details. No permission is granted to copy, modify, distribute, or deploy this code without prior written consent.
